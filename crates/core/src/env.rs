@@ -15,10 +15,25 @@ pub fn find_in_path(name: &str, os: Os) -> Option<PathBuf> {
 
 fn find_in(name: &str, os: Os, dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
     let candidates: Vec<String> = match os {
-        Os::Windows => ["", ".exe", ".cmd", ".bat"]
-            .iter()
-            .map(|ext| format!("{name}{ext}"))
-            .collect(),
+        // A file with no extension cannot be started on Windows, yet npm
+        // writes one next to every `.cmd` shim (it is for Git Bash). Matching
+        // it would hand `Command::new` a bare name, which only looks for
+        // `.exe` and fails with "program not found". So the bare name counts
+        // only when it already carries an extension, such as `claude.exe`.
+        Os::Windows => {
+            let given = Path::new(name)
+                .extension()
+                .is_some()
+                .then(|| name.to_string());
+            given
+                .into_iter()
+                .chain(
+                    [".exe", ".cmd", ".bat"]
+                        .iter()
+                        .map(|ext| format!("{name}{ext}")),
+                )
+                .collect()
+        }
         _ => vec![name.to_string()],
     };
     for dir in dirs {
@@ -243,5 +258,37 @@ mod tests {
         let found = find_in("devcontainer", Os::Windows, dirs()).unwrap();
         assert_eq!(found.file_name().unwrap(), "devcontainer.cmd");
         assert!(find_in("devcontainer", Os::Mac, dirs()).is_none());
+    }
+
+    /// npm writes `devcontainer` (for Git Bash), `devcontainer.cmd` and
+    /// `devcontainer.ps1` side by side. Windows must pick the `.cmd`.
+    #[test]
+    fn windows_lookup_skips_npm_bash_shim() {
+        let dir = tempfile::tempdir().unwrap();
+        for file in ["devcontainer", "devcontainer.cmd", "devcontainer.ps1"] {
+            std::fs::write(dir.path().join(file), "").unwrap();
+        }
+        let dirs = || std::iter::once(dir.path().to_path_buf());
+        let found = find_in("devcontainer", Os::Windows, dirs()).unwrap();
+        assert_eq!(found.file_name().unwrap(), "devcontainer.cmd");
+        // Mac and Linux still use the file with no extension.
+        let found = find_in("devcontainer", Os::Mac, dirs()).unwrap();
+        assert_eq!(found.file_name().unwrap(), "devcontainer");
+    }
+
+    #[test]
+    fn windows_lookup_accepts_a_name_with_its_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("claude.exe"), "").unwrap();
+        let dirs = || std::iter::once(dir.path().to_path_buf());
+        let found = find_in("claude.exe", Os::Windows, dirs()).unwrap();
+        assert_eq!(found.file_name().unwrap(), "claude.exe");
+        assert_eq!(
+            find_in("claude", Os::Windows, dirs())
+                .unwrap()
+                .file_name()
+                .unwrap(),
+            "claude.exe"
+        );
     }
 }
