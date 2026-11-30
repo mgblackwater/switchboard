@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1c2128">
-  <title>Switchboard: use two Claude accounts on one computer</title>
-  <meta name="description" content="A free Mac and Windows app for using a work Claude account and a personal Claude account on the same computer without mixing them up.">
+  <title>Switchboard: keep your Claude accounts separate on one computer</title>
+  <meta name="description" content="A free Mac and Windows app that keeps two or more Claude accounts separate on one computer, and runs Claude Code in clean dev containers.">
   <link rel="icon" href="favicon.png">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -15,8 +15,8 @@
   <header class="wrap hero">
     <img class="logo" src="icon.png" alt="" width="72" height="72">
     <p class="prompt">$ switchboard</p>
-    <h1>Use two Claude accounts on one computer, <em>without mixing them up.</em></h1>
-    <p class="lede">Do you have one Claude account for work and one for yourself? Switchboard lets you use both on the same computer. Each account stays signed in, and they stay separate.</p>
+    <h1>Keep your Claude accounts separate, <em>on one computer.</em></h1>
+    <p class="lede">Switchboard gives each Claude account its own space. Use two or more accounts side by side, or run Claude Code in a clean container that is kept apart from the rest of your computer.</p>
 
     <div class="downloads" id="downloads">
       <a class="dl" data-kind="mac-arm" href="https://github.com/__REPO__/releases">
@@ -32,13 +32,16 @@
   </div>
 
   <main class="wrap">
-    <img class="shot" src="screenshot.png" width="940" height="700" alt="The Switchboard window. It shows two accounts, Personal and Work. Each one has buttons to open Claude Desktop, a terminal, and Claude Code.">
+    <img class="shot" src="screenshot.png" width="940" height="700" alt="The Switchboard window. It shows two profiles, Personal and Work. Each one has buttons to open Claude Desktop, a terminal, and Claude Code.">
 
     <section>
       <h2>Why you might want it</h2>
-      <p>Claude Desktop can only be signed in to one account at a time. So if you have two accounts, you keep signing out of one and into the other.</p>
-      <p>It is also easy to make a mistake. You think you are in your personal account, you paste something from work, and now it is saved in the wrong place.</p>
-      <p>With Switchboard, you set up each account once. After that you pick "Work" or "Personal" and the right one opens.</p>
+      <p>Switchboard is for two kinds of people.</p>
+      <ul>
+        <li><strong>You have two or more Claude accounts.</strong> For example, one for work and one for yourself, or one for each client. Claude Desktop can only be signed in to one account at a time, so you keep signing out and back in. It is also easy to paste something into the wrong account by mistake.</li>
+        <li><strong>You have one account, but want a clean, separate space for some projects.</strong> A dev container is like a sealed box. Claude Code works inside it and cannot see the rest of your computer.</li>
+      </ul>
+      <p>In Switchboard, each space is called a <em>profile</em>. You set it up once. After that you pick a profile and the right thing opens.</p>
     </section>
 
     <section>
@@ -46,18 +49,18 @@
       <div class="grid">
         <div class="card">
           <h3>Claude Desktop</h3>
-          <p>One window for each account. You can have both open at the same time.</p>
+          <p>One window for each profile. You can have several open at the same time.</p>
         </div>
         <div class="card">
           <h3>A terminal</h3>
-          <p>A terminal where Claude Code uses the account you picked. You can also type <code>claude-work</code> or <code>claude-personal</code> in any terminal.</p>
+          <p>A terminal where Claude Code uses the profile you picked. You can also type a short command, such as <code>claude-work</code>, in any terminal.</p>
         </div>
         <div class="card">
           <h3>A dev container</h3>
-          <p>Claude Code running inside Docker, for one account. It cannot see the files in your home folder.</p>
+          <p>Claude Code running inside Docker. It only sees the project folder, not the rest of your home folder. Each profile gets its own sign-in.</p>
         </div>
       </div>
-      <p>Switchboard sits in the menu bar on a Mac, or the system tray on Windows. Click it, pick an account, and choose what to open.</p>
+      <p>Switchboard sits in the menu bar on a Mac, or the system tray on Windows. Click it, pick a profile, and choose what to open.</p>
     </section>
 
     <section>
@@ -87,10 +90,10 @@
     <section>
       <h2>Good to know</h2>
       <ul class="limits">
-        <li><strong>The two Claude windows look the same.</strong> Check which account you are in before you paste anything from work.</li>
-        <li><strong>A Claude update could break this.</strong> Running two Claude Desktop windows is not something Claude officially supports.</li>
+        <li><strong>The Claude windows look the same.</strong> Check which account you are in before you paste anything private.</li>
+        <li><strong>A Claude update could break this.</strong> Running more than one Claude Desktop window is not something Claude officially supports.</li>
         <li><strong>In a dev container, Claude can still change your project files.</strong> Look over the changes before you keep them.</li>
-        <li><strong>Check your company's rules.</strong> Some workplaces do not allow a second account or extra tools on a work computer.</li>
+        <li><strong>Using a work computer or a work account?</strong> Check that your workplace allows this.</li>
         <li><strong>The app is new.</strong> It has not been tried on many computers yet.</li>
       </ul>
     </section>

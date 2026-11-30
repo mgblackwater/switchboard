@@ -1,6 +1,9 @@
 # Switchboard
 
-Switchboard is a small Mac and Windows app for people who have two Claude accounts, usually one from work and one personal, and want to use both on the same computer without them mixing.
+Switchboard is a small Mac and Windows app that gives each Claude account its own space on one computer. It is for two kinds of people:
+
+- **You have two or more Claude accounts** (for example work and personal, or one per client) and want to use them side by side without them mixing.
+- **You have one account** but want Claude Code to run in a clean dev container that is kept apart from the rest of your computer.
 
 You create one **profile** per account. Each profile keeps its own logins, and you can open three things for it:
 
@@ -31,7 +34,7 @@ This is an early preview. Please open an issue for anything that breaks.
 
 ## Why this exists
 
-Claude Desktop holds one login at a time. Claude Code keeps its login in one folder. If you have two accounts you end up signing out and back in, or you paste work material into your personal account by accident. The pieces to keep them apart already exist, but each one is a different trick you have to remember. Switchboard puts the tricks behind one screen.
+Claude Desktop holds one login at a time. Claude Code keeps its login in one folder. With more than one account you end up signing out and back in, or you paste something into the wrong account by accident. And if you want Claude Code boxed in, you have to write the container setup yourself. The pieces to solve this already exist, but each one is a different trick you have to remember. Switchboard puts the tricks behind one screen.
 
 ## How it keeps accounts apart
 
