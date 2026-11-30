@@ -514,7 +514,7 @@ function renderProjects() {
     }, { cls: "quiet" }));
 
     const stale = p.files_outdated ? el("div", { class: "setup-note" },
-      el("span", {}, "This folder's dev container files were made by an older version of Switchboard and may not build."),
+      el("span", {}, "This folder's dev container files were made by an older version of Switchboard. Update them to get the latest fixes."),
       button("Update files", () => openTemplateDialog(p, true))) : null;
     // While this container is busy, its own buttons wait; the rest of the
     // window stays usable.

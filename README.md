@@ -44,7 +44,7 @@ Claude Desktop holds one login at a time. Claude Code keeps its login in one fol
 |---|---|---|
 | Claude Desktop | Started with `--user-data-dir=<folder>`, which gives an independent instance | The profile's `desktop` folder |
 | Terminal / Claude Code | `CLAUDE_CONFIG_DIR=<folder>` is set for that window | The profile's `code` folder |
-| Dev container | `SWITCHBOARD_PROFILE=<id>` goes into the name of the credentials volume | Docker volume `claude-code-config-<id>-<container id>` |
+| Dev container | `SWITCHBOARD_PROFILE=<id>` goes into the name of the credentials volume | Docker volume `claude-code-config-<id>`, shared by all containers of that profile |
 
 A profile can also be marked as "the logins already on this computer". That one uses the normal Claude Desktop and `~/.claude`, so you do not have to sign in again for the account you already use. Only one profile can do this, and Switchboard refuses to let two profiles share a folder.
 
@@ -105,7 +105,7 @@ The app tells you if that folder is not on your `PATH`.
 Add a project folder and pick which profile it belongs to. If the folder has no `.devcontainer`, **Generate dev container** writes one with:
 
 - the official Claude Code dev container feature
-- the login in a named volume, with the profile in the volume's name
+- the login in a named volume, with the profile in the volume's name. You sign in once per profile, in any of its containers, and every other container of that profile is then signed in too. (The login cannot be copied from your Mac, because Claude Code keeps it in the macOS Keychain, which a container cannot read.)
 - no mounts from your home folder, so `~/.ssh`, cloud credentials and your host `~/.claude` are not visible inside
 - optionally, an outbound firewall that only allows the hosts in `allowed-domains.txt`, with general `sudo` removed so the rules cannot be switched off from inside
 - optionally, a managed setting that blocks `--dangerously-skip-permissions`
