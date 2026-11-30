@@ -183,6 +183,8 @@ The Release workflow signs and notarizes the Mac app when these repository secre
 | `APPLE_TEAM_ID` | The Team ID from the Apple developer membership page |
 | `APPLE_SIGNING_IDENTITY` | Optional. The certificate's name, if it cannot be read automatically |
 
+The quick way to add them is `./scripts/setup-mac-signing.sh`, run on your own Mac. It asks for the `.p12` file and the passwords and sends them straight to GitHub.
+
 An App Store distribution certificate does not work here. It must be the Developer ID Application type.
 
 The Windows installer is not signed. The planned route is the SignPath Foundation programme for open-source projects.
