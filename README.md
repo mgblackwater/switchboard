@@ -1,5 +1,7 @@
 # Switchboard
 
+**Website and downloads: https://mgblackwater.github.io/switchboard/**
+
 Switchboard is a small Mac and Windows app that gives each Claude account its own space on one computer. It is for two kinds of people:
 
 - **You have two or more Claude accounts** (for example work and personal, or one per client) and want to use them side by side without them mixing.
