@@ -51,9 +51,47 @@ Profile folders are stored under:
 - Mac: `~/Library/Application Support/Switchboard/profiles/<id>/`
 - Windows: `%APPDATA%\Switchboard\profiles\<id>\`
 
-### Terminal commands
+### Choosing a terminal
 
-Under Settings, **Install commands** writes one small launcher per profile, for example `claude-work` and `claude-personal`. They set the profile's environment and then run `claude`. This is the part that works everywhere: any terminal, an editor's built-in terminal, tmux, or a tool like Herdr. Use `claude-work` where you would have typed `claude`.
+Settings has a terminal picker. On a Mac: Terminal, iTerm2, Ghostty, WezTerm, kitty or Alacritty. On Windows: Windows Terminal, PowerShell, WezTerm or Alacritty.
+
+If yours is not listed, choose **Custom command** and type the command that opens it. Switchboard does not paste anything into your command. It runs it with these environment variables set, so odd folder names cannot break it:
+
+| Variable | What it holds |
+|---|---|
+| `SWITCHBOARD_SCRIPT` | Shell lines that select the profile, run the command if any, then start your shell |
+| `SWITCHBOARD_COMMANDS` | The same lines without the final shell (Mac only) |
+| `SWITCHBOARD_SCRIPT_ENCODED` | The script for `powershell -EncodedCommand` (Windows only) |
+| `SWITCHBOARD_CWD` | The folder to start in |
+| `SWITCHBOARD_PROFILE`, `SWITCHBOARD_PROFILE_NAME` | The profile's id and name |
+
+Example: `myterm -e /bin/sh -c "$SWITCHBOARD_SCRIPT"`
+
+For a terminal multiplexer such as tmux or Herdr, where you are already inside a terminal, the command line below is usually the better fit: `switchboard run work -- claude` runs in the pane you are in.
+
+### Command line
+
+Under Settings, **Install commands** adds two kinds of command:
+
+- `switchboard`, the app's command line
+- one short launcher per profile, such as `claude-work`, which is the same as `switchboard run work -- claude`
+
+```
+switchboard list                      Show profiles and projects
+switchboard desktop <profile>         Open Claude Desktop for a profile
+switchboard term <profile> [--claude] [--dir <path>]
+                                      Open a new terminal window for a profile
+switchboard run <profile> -- <cmd>    Run a command here, as a profile
+switchboard env <profile>             Print the lines that select a profile
+switchboard init <folder>             Write a .devcontainer folder
+switchboard up <project> [--rebuild]  Start a project's container
+switchboard stop <project>            Stop it
+switchboard shell <project> [--bash]  Open Claude Code (or bash) in the container, here
+```
+
+A profile or project can be named by its id or its name. `eval "$(switchboard env work)"` switches the shell you are in.
+
+The command line only reads your settings. Profiles and projects are created in the app window.
 
 - Mac: installed to `~/.local/bin`
 - Windows: installed to `%APPDATA%\Switchboard\bin`
@@ -104,6 +142,9 @@ This first version was built and tested on Linux, which is not one of the target
 | Building the container image and the firewall inside it | **Not tested.** The build environment could not download the base image |
 | Windows detection of the Claude Desktop install location | **Best guess.** Use Settings > Choose if it is not found |
 | Tray menu | Compiles; **not seen on a real Mac or Windows tray** |
+| Command line | Unit tested and run on Linux; **printing to the console on Windows is untested** |
+| Terminal picker | Terminal and iTerm2 use AppleScript; Ghostty, WezTerm, kitty and Alacritty follow each app's launch flags. **None has been run on a real machine yet** |
+| Custom terminal command | Tested by running it through a real shell |
 
 The CI workflow runs the core tests on Mac, Windows and Linux and compiles the app on Mac and Windows, so the first push will show whether it builds on both.
 
@@ -123,7 +164,7 @@ cargo test -p switchboard-core
 Installers are built by GitHub Actions, not on your own machine.
 
 1. Set the same version number in `Cargo.toml` (under `[workspace.package]`), `src-tauri/tauri.conf.json` and `package.json`.
-2. Commit, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+2. Commit and push. Then either push a tag (`git tag v0.2.0 && git push origin v0.2.0`) or run the **Release** workflow by hand from the Actions tab.
 3. The **Release** workflow builds the Mac (Apple Silicon and Intel) and Windows installers and attaches them to a **draft** release.
 4. Download the installers from the draft, try them on a real machine, then press **Publish release**. Nothing is public before that step.
 
@@ -138,7 +179,8 @@ crates/core     All the logic, with no GUI dependency. Start reading here.
   model.rs        Profiles, projects, validation
   desktop.rs      Claude Desktop launch and "is it open" detection
   terminal.rs     Terminal windows for a profile
-  shim.rs         The claude-<profile> commands
+  shim.rs         The switchboard and claude-<profile> commands
+  cli.rs          The command line
   devcontainer.rs Start, stop and status through the devcontainer CLI and Docker
   template.rs     The generated .devcontainer folder
   templates/      Firewall script and default allowlist

@@ -156,8 +156,21 @@ pub enum TerminalApp {
     #[default]
     Default,
     Iterm,
+    Ghostty,
+    Wezterm,
+    Kitty,
+    Alacritty,
     WindowsTerminal,
     Powershell,
+    /// The user's own command line, see [`Config::terminal_command`].
+    Custom,
+}
+
+/// Which terminal to open, and the custom command if that is the choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalChoice<'a> {
+    pub app: TerminalApp,
+    pub custom: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,12 +181,52 @@ pub struct Config {
     pub projects: Vec<Project>,
     #[serde(default)]
     pub terminal: TerminalApp,
+    /// Command line used when `terminal` is `Custom`. It is run by `sh -c`
+    /// (PowerShell on Windows) with the session described in environment
+    /// variables such as `SWITCHBOARD_SCRIPT`.
+    #[serde(default)]
+    pub terminal_command: Option<String>,
     /// Overrides auto-detection of the Claude Desktop app.
     #[serde(default)]
     pub desktop_app_path: Option<PathBuf>,
 }
 
 impl Config {
+    pub fn terminal_choice(&self) -> TerminalChoice<'_> {
+        TerminalChoice {
+            app: self.terminal,
+            custom: self.terminal_command.as_deref(),
+        }
+    }
+
+    /// Finds a profile by id, or failing that by name, ignoring case. This
+    /// is what the command line uses, so `Work` and `work` both match.
+    pub fn find_profile(&self, key: &str) -> Result<&Profile> {
+        let wanted = key.trim().to_lowercase();
+        self.profiles
+            .iter()
+            .find(|p| p.id == wanted)
+            .or_else(|| {
+                self.profiles
+                    .iter()
+                    .find(|p| p.name.to_lowercase() == wanted)
+            })
+            .ok_or_else(|| Error::NotFound(format!("profile '{key}'")))
+    }
+
+    pub fn find_project(&self, key: &str) -> Result<&Project> {
+        let wanted = key.trim().to_lowercase();
+        self.projects
+            .iter()
+            .find(|p| p.id == wanted)
+            .or_else(|| {
+                self.projects
+                    .iter()
+                    .find(|p| p.name.to_lowercase() == wanted)
+            })
+            .ok_or_else(|| Error::NotFound(format!("project '{key}'")))
+    }
+
     pub fn profile(&self, id: &str) -> Result<&Profile> {
         self.profiles
             .iter()

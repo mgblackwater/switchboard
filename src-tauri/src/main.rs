@@ -1,6 +1,7 @@
 // Hide the console window that Windows would otherwise open in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cli;
 mod commands;
 mod tray;
 mod view;
@@ -23,10 +24,21 @@ pub struct AppState {
 
 fn main() {
     let os = Os::current();
+    let root = store::data_root().expect("no user data directory on this system");
+
+    // With arguments this is the command line, and no window is opened.
+    // (macOS may pass a -psn_... argument when starting an app from Finder.)
+    let args: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with("-psn_"))
+        .collect();
+    if !args.is_empty() {
+        std::process::exit(cli::run(&args, os, &root));
+    }
+
     // Must happen before any tool lookup: see `adopt_login_shell_path`.
     env::adopt_login_shell_path(os);
 
-    let root = store::data_root().expect("no user data directory on this system");
     // A config file that cannot be parsed is kept on disk untouched and the
     // error is shown in the window, so nothing is silently overwritten.
     let (config, load_error) = match store::load(&root) {

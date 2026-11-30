@@ -5,6 +5,7 @@
 //! as a parameter and return a [`CommandSpec`], so the macOS and Windows
 //! behaviour is covered by unit tests that run on any machine.
 
+pub mod cli;
 pub mod command;
 pub mod desktop;
 pub mod devcontainer;
@@ -19,4 +20,4 @@ pub mod terminal;
 
 pub use command::CommandSpec;
 pub use error::{Error, Result};
-pub use model::{Config, Os, Profile, Project, TerminalApp};
+pub use model::{Config, Os, Profile, Project, TerminalApp, TerminalChoice};

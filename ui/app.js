@@ -4,13 +4,33 @@
 const tauri = window.__TAURI__;
 const invoke = tauri ? tauri.core.invoke : () => Promise.reject("Not running inside the app");
 
-// Terminal green first, then the accent hues of GitHub's dimmed theme.
-const COLORS = ["#2bff76", "#539bf5", "#b083f0", "#daaa3f", "#f47067", "#768390"];
+// Calm colours that read well as small tiles on a dark background.
+const COLORS = ["#3ec9b0", "#e8894f", "#6f9bf0", "#63c174", "#a78bfa", "#9ca3af"];
 
 const TERMINALS = {
-  mac: [["default", "Terminal"], ["iterm", "iTerm2"]],
-  windows: [["default", "Windows Terminal if installed, else PowerShell"], ["windows-terminal", "Windows Terminal"], ["powershell", "PowerShell window"]],
+  mac: [
+    ["default", "Terminal"],
+    ["iterm", "iTerm2"],
+    ["ghostty", "Ghostty"],
+    ["wezterm", "WezTerm"],
+    ["kitty", "kitty"],
+    ["alacritty", "Alacritty"],
+    ["custom", "Custom command…"],
+  ],
+  windows: [
+    ["default", "Windows Terminal if installed, else PowerShell"],
+    ["windows-terminal", "Windows Terminal"],
+    ["powershell", "PowerShell window"],
+    ["wezterm", "WezTerm"],
+    ["alacritty", "Alacritty"],
+    ["custom", "Custom command…"],
+  ],
   linux: [["default", "Not supported on Linux"]],
+};
+
+const CUSTOM_HINT = {
+  mac: 'Your command is run by sh. The lines to run are in $SWITCHBOARD_SCRIPT and the folder is in $SWITCHBOARD_CWD. Example: myterm -e /bin/sh -c "$SWITCHBOARD_SCRIPT"',
+  windows: "Your command is run by PowerShell. The lines to run are in $env:SWITCHBOARD_SCRIPT_ENCODED (for powershell -EncodedCommand) and the folder is in $env:SWITCHBOARD_CWD.",
 };
 
 const STATUS = {
@@ -40,6 +60,13 @@ function el(tag, props = {}, ...children) {
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
   return node;
+}
+
+/** Square tile with the first letter of a name, in the profile's colour. */
+function avatar(name, color, small = false) {
+  const tile = el("span", { class: small ? "avatar small" : "avatar", "aria-hidden": "true" }, (name.trim()[0] || "?").toUpperCase());
+  if (color) tile.style.setProperty("--profile", color);
+  return tile;
 }
 
 function button(label, onClick, { cls = "", disabled = false, title = null } = {}) {
@@ -203,9 +230,9 @@ function renderProfiles() {
   }
   box.replaceChildren(...view.profiles.map((p) => {
     const card = el("div", { class: "card" });
-    card.style.setProperty("--profile", p.color);
     card.append(
       el("div", { class: "card-head" },
+        avatar(p.name, p.color),
         el("strong", { title: p.name }, p.name),
         p.desktop_running ? el("span", { class: "badge on" }, "Desktop open") : null,
         el("span", { class: "badge" }, p.isolated ? "Separate logins" : "This computer's logins"),
@@ -242,7 +269,6 @@ function renderProjects() {
     const profile = view.profiles.find((x) => x.id === p.profile_id);
     const [label, tone] = STATUS[p.status] || [p.status, ""];
     const row = el("div", { class: "row" });
-    if (profile) row.style.setProperty("--profile", profile.color);
 
     const select = el("select", { "aria-label": `Profile for ${p.name}`, disabled: busy, on: {
       change: async (event) => {
@@ -278,7 +304,7 @@ function renderProjects() {
     }, { cls: "quiet" }));
 
     row.append(
-      el("div", { class: "row-head" }, el("strong", {}, p.name), el("span", { class: `badge ${tone}` }, label), el("span", { class: "spacer" }), select),
+      el("div", { class: "row-head" }, avatar(profile ? profile.name : "?", profile && profile.color, true), el("strong", {}, p.name), el("span", { class: `badge ${tone}` }, label), el("span", { class: "spacer" }), select),
       el("span", { class: "path" }, p.path),
       el("div", { class: "buttons" }, actions));
     return row;
@@ -288,21 +314,29 @@ function renderProjects() {
 function renderSettings() {
   const select = $("terminal");
   const options = TERMINALS[view.os] || TERMINALS.linux;
-  select.replaceChildren(...options.map(([value, label]) => el("option", { value, selected: value === view.terminal }, label)));
+  const known = options.some(([value]) => value === view.terminal);
+  const current = known ? view.terminal : "default";
+  select.replaceChildren(...options.map(([value, label]) => el("option", { value, selected: value === current }, label)));
   select.disabled = busy;
+
+  const custom = current === "custom";
+  $("terminal-custom").hidden = !custom;
+  $("terminal-custom-hint").hidden = !custom;
+  $("terminal-custom-hint").textContent = CUSTOM_HINT[view.os] || "";
+  const input = $("terminal-command");
+  // Do not overwrite what the user is typing during a background refresh.
+  if (document.activeElement !== input) input.value = view.terminal_command || "";
 
   $("desktop-app").textContent = view.desktop_app || "Not found";
   $("reset-desktop").hidden = !view.desktop_app_is_custom;
 
-  const missing = view.profiles.filter((p) => !p.shim_installed).length;
+  const missing = view.profiles.filter((p) => !p.shim_installed).length + (view.cli_installed ? 0 : 1);
   const pathNote = view.shim_dir_on_path ? "" : ` Add ${view.shim_dir} to your PATH to use them.`;
-  $("shim-text").textContent = view.profiles.length === 0
-    ? "Adds one command per profile, such as claude-work, that works in any terminal or editor."
-    : (missing === 0
-      ? `Installed in ${view.shim_dir}.${pathNote}`
-      : `Adds one command per profile to ${view.shim_dir} so each account works in any terminal or editor.${pathNote}`);
-  $("install-shims").disabled = busy || view.profiles.length === 0;
-  $("install-shims").textContent = missing === 0 && view.profiles.length > 0 ? "Reinstall commands" : "Install commands";
+  $("shim-text").textContent = missing === 0
+    ? `Installed in ${view.shim_dir}.${pathNote} Try: switchboard help`
+    : `Adds the switchboard command, and one command per profile such as claude-work, to ${view.shim_dir}.${pathNote}`;
+  $("install-shims").disabled = busy;
+  $("install-shims").textContent = missing === 0 ? "Reinstall commands" : "Install commands";
 }
 
 function render() {
@@ -331,7 +365,21 @@ $("add-project").addEventListener("click", async () => {
   if (path) run("add_project", { path, profileId: view.profiles[0].id });
 });
 
-$("terminal").addEventListener("change", (event) => run("set_terminal", { terminal: event.target.value }));
+function saveTerminal() {
+  const terminal = $("terminal").value;
+  const command = $("terminal-command").value.trim();
+  // Choosing "Custom" with nothing typed yet just reveals the box.
+  if (terminal === "custom" && !command) {
+    view.terminal = "custom";
+    renderSettings();
+    $("terminal-command").focus();
+    return;
+  }
+  run("set_terminal", { terminal, customCommand: terminal === "custom" ? command : null });
+}
+$("terminal").addEventListener("change", saveTerminal);
+$("terminal-save").addEventListener("click", saveTerminal);
+$("terminal-command").addEventListener("keydown", (event) => { if (event.key === "Enter") saveTerminal(); });
 $("reset-desktop").addEventListener("click", () => run("set_desktop_app", { path: null }));
 $("choose-desktop").addEventListener("click", async () => {
   if (busy) return;

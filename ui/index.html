@@ -10,7 +10,7 @@
   <header class="top">
     <div>
       <h1>Switchboard</h1>
-      <p class="sub">One profile per Claude account. Each keeps its own logins.</p>
+      <p class="sub">Each profile keeps its own Claude sign-in.</p>
     </div>
     <div id="tools" class="chips" aria-label="Installed tools"></div>
   </header>
@@ -37,10 +37,17 @@
     <section aria-labelledby="h-settings">
       <div class="section-head"><h2 id="h-settings">Settings</h2></div>
       <div class="settings">
-        <label class="field">
+        <div class="field">
           <span>Terminal app</span>
-          <select id="terminal"></select>
-        </label>
+          <div class="stack">
+            <select id="terminal" aria-label="Terminal app"></select>
+            <div id="terminal-custom" class="inline" hidden>
+              <input id="terminal-command" class="mono" maxlength="2000" autocomplete="off" spellcheck="false" aria-label="Custom terminal command" placeholder="myterm -e /bin/sh -c &quot;$SWITCHBOARD_SCRIPT&quot;">
+              <button id="terminal-save" type="button">Save</button>
+            </div>
+            <p id="terminal-custom-hint" class="hint" hidden></p>
+          </div>
+        </div>
         <div class="field">
           <span>Claude Desktop location</span>
           <div class="inline">

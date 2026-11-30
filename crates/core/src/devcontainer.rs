@@ -14,7 +14,7 @@ use crate::command::CommandSpec;
 use crate::desktop::same_path;
 use crate::env::program_name;
 use crate::error::{Error, Result};
-use crate::model::{Os, Profile, Project, TerminalApp};
+use crate::model::{Os, Profile, Project, TerminalChoice};
 use crate::quote;
 use crate::terminal::{self, Session};
 
@@ -161,7 +161,7 @@ pub fn exec_command_line(os: Os, project: &Project, command: &str) -> String {
 /// inside the project's container.
 pub fn open_shell(
     os: Os,
-    app: TerminalApp,
+    choice: TerminalChoice,
     project: &Project,
     profile: &Profile,
     command: &str,
@@ -171,7 +171,7 @@ pub fn open_shell(
         env: Vec::new(),
         run: Some(exec_command_line(os, project, command)),
     };
-    terminal::open(os, app, profile, &session)
+    terminal::open(os, choice, profile, &session)
 }
 
 #[cfg(test)]

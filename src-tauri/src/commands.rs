@@ -129,7 +129,7 @@ pub fn do_open_terminal(app: &AppHandle, id: &str, run_claude: bool) -> CmdResul
         env: Vec::new(),
         run: run_claude.then(|| "claude".to_string()),
     };
-    terminal::open(state(app).os, config.terminal, profile, &session).map_err(text)
+    terminal::open(state(app).os, config.terminal_choice(), profile, &session).map_err(text)
 }
 
 #[tauri::command(async)]
@@ -142,16 +142,37 @@ pub fn install_shims(app: AppHandle) -> CmdResult<View> {
     let config = snapshot(&app);
     let st = state(&app);
     let dir = shim::bin_dir(st.os, &st.root).map_err(text)?;
-    shim::install(st.os, &dir, &config.profiles).map_err(text)?;
+    let exe = std::env::current_exe().ok();
+    shim::install(st.os, &dir, &config.profiles, exe.as_deref()).map_err(text)?;
     Ok(fresh_view(&app))
 }
 
 // ---------------------------------------------------------------- settings
 
 #[tauri::command(async)]
-pub fn set_terminal(app: AppHandle, terminal: TerminalApp) -> CmdResult<View> {
+pub fn set_terminal(
+    app: AppHandle,
+    terminal: TerminalApp,
+    custom_command: Option<String>,
+) -> CmdResult<View> {
+    let custom = custom_command
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty());
+    if custom
+        .as_ref()
+        .is_some_and(|c| c.len() > 2000 || c.contains('\n'))
+    {
+        return Err(
+            "The custom terminal command must be a single line of at most 2000 characters".into(),
+        );
+    }
     mutate(&app, |config| {
         config.terminal = terminal;
+        // Keep a previously saved command when switching to another terminal
+        // and back, unless a new one was supplied.
+        if custom.is_some() || terminal == TerminalApp::Custom {
+            config.terminal_command = custom;
+        }
         Ok(())
     })?;
     Ok(fresh_view(&app))
@@ -307,8 +328,14 @@ pub fn do_container_shell(app: &AppHandle, id: &str, target: ShellTarget) -> Cmd
         ShellTarget::Claude => "claude",
         ShellTarget::Bash => "bash",
     };
-    devcontainer::open_shell(state(app).os, config.terminal, project, profile, command)
-        .map_err(text)
+    devcontainer::open_shell(
+        state(app).os,
+        config.terminal_choice(),
+        project,
+        profile,
+        command,
+    )
+    .map_err(text)
 }
 
 #[tauri::command(async)]

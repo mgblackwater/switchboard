@@ -3,71 +3,120 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1c2128">
+  <meta name="theme-color" content="#0d0e10">
   <title>Switchboard: keep your Claude accounts separate on one computer</title>
   <meta name="description" content="A free Mac and Windows app that keeps two or more Claude accounts separate on one computer, and runs Claude Code in clean dev containers.">
   <link rel="icon" href="favicon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-repo="__REPO__">
-  <div class="hero-band">
-  <canvas id="rain" aria-hidden="true"></canvas>
-  <header class="wrap hero">
-    <img class="logo" src="icon.png" alt="" width="72" height="72">
-    <p class="prompt">$ switchboard</p>
-    <h1>Keep your Claude accounts separate, <em>on one computer.</em></h1>
-    <p class="lede">Switchboard gives each Claude account its own space. Use two or more accounts side by side, or run Claude Code in a clean container that is kept apart from the rest of your computer.</p>
-
-    <div class="downloads" id="downloads">
-      <a class="dl" data-kind="mac-arm" href="https://github.com/__REPO__/releases">
-        <strong>Mac</strong><span>Apple Silicon (M1 or newer)</span></a>
-      <a class="dl" data-kind="mac-intel" href="https://github.com/__REPO__/releases">
-        <strong>Mac</strong><span>Intel</span></a>
-      <a class="dl" data-kind="windows" href="https://github.com/__REPO__/releases">
-        <strong>Windows</strong><span>10 and 11</span></a>
-    </div>
-    <p class="fine" id="version">Free. <a href="https://github.com/__REPO__">See the code on GitHub</a>.</p>
-    <p class="preview">This is an early version. If something breaks, please <a href="https://github.com/__REPO__/issues">tell us</a>.</p>
-  </header>
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="./"><img src="icon.png" alt="" width="24" height="24">Switchboard</a>
+      <div class="links">
+        <a href="#what">What it does</a>
+        <a href="#terminal">Terminal</a>
+        <a href="#first-run">First run</a>
+        <a href="https://github.com/__REPO__">GitHub</a>
+      </div>
+      <a class="pill solid" href="https://github.com/__REPO__/releases">Download</a>
+    </nav>
   </div>
 
-  <main class="wrap">
-    <img class="shot" src="screenshot.png" width="940" height="700" alt="The Switchboard window. It shows two profiles, Personal and Work. Each one has buttons to open Claude Desktop, a terminal, and Claude Code.">
+  <header class="wrap hero">
+    <h1>Keep your Claude accounts <span>separate.</span></h1>
+    <p class="lede">Switchboard gives each Claude account its own space on one computer. <strong>Use two or more accounts side by side</strong>, or run Claude Code in a clean container that is kept apart from the rest of your computer.</p>
 
+    <div class="downloads" id="downloads">
+      <a class="pill" data-kind="mac-arm" href="https://github.com/__REPO__/releases">Mac <small>Apple Silicon</small></a>
+      <a class="pill" data-kind="mac-intel" href="https://github.com/__REPO__/releases">Mac <small>Intel</small></a>
+      <a class="pill" data-kind="windows" href="https://github.com/__REPO__/releases">Windows <small>10 and 11</small></a>
+    </div>
+    <p class="fine"><span class="tag">Early version</span><span id="version">Free.</span> <a href="https://github.com/__REPO__">See the code on GitHub</a>. If something breaks, please <a href="https://github.com/__REPO__/issues">tell us</a>.</p>
+
+    <img class="shot" src="screenshot.png" width="940" height="700" alt="The Switchboard window. It shows two profiles, Personal and Work. Each one has buttons to open Claude Desktop, a terminal, and Claude Code. Below them are two project folders with dev container controls.">
+  </header>
+
+  <main class="wrap">
     <section>
-      <h2>Why you might want it</h2>
-      <p>Switchboard is for two kinds of people.</p>
-      <ul>
-        <li><strong>You have two or more Claude accounts.</strong> For example, one for work and one for yourself, or one for each client. Claude Desktop can only be signed in to one account at a time, so you keep signing out and back in. It is also easy to paste something into the wrong account by mistake.</li>
-        <li><strong>You have one account, but want a clean, separate space for some projects.</strong> A dev container is like a sealed box. Claude Code works inside it and cannot see the rest of your computer.</li>
-      </ul>
-      <p>In Switchboard, each space is called a <em>profile</em>. You set it up once. After that you pick a profile and the right thing opens.</p>
+      <div class="split">
+        <h2>Two kinds of people <span>use it.</span></h2>
+        <p>In Switchboard, each space is called a profile. You set it up once. After that you pick a profile and the right thing opens.</p>
+      </div>
+      <div class="notes two">
+        <div class="note">
+          <h3>You have two or more Claude accounts</h3>
+          <p>For example, one for work and one for yourself, or one for each client. Claude Desktop can only be signed in to one account at a time, so you keep signing out and back in. It is also easy to paste something into the wrong account by mistake.</p>
+        </div>
+        <div class="note">
+          <h3>You have one account, but want a clean space</h3>
+          <p>A dev container is like a sealed box. Claude Code works inside it and cannot see the rest of your computer. Good for projects you want to keep apart.</p>
+        </div>
+      </div>
     </section>
 
-    <section>
-      <h2>What it can open</h2>
-      <div class="grid">
-        <div class="card">
+    <section id="what">
+      <h2>One profile. <span>Three things to open.</span></h2>
+      <div class="notes">
+        <div class="note">
           <h3>Claude Desktop</h3>
           <p>One window for each profile. You can have several open at the same time.</p>
         </div>
-        <div class="card">
+        <div class="note">
           <h3>A terminal</h3>
-          <p>A terminal where Claude Code uses the profile you picked. You can also type a short command, such as <code>claude-work</code>, in any terminal.</p>
+          <p>A terminal where Claude Code uses the profile you picked. Choose the terminal app you like.</p>
         </div>
-        <div class="card">
+        <div class="note">
           <h3>A dev container</h3>
-          <p>Claude Code running inside Docker. It only sees the project folder, not the rest of your home folder. Each profile gets its own sign-in.</p>
+          <p>Claude Code running inside Docker. It only sees the project folder. Each profile gets its own sign-in.</p>
         </div>
       </div>
-      <p>Switchboard sits in the menu bar on a Mac, or the system tray on Windows. Click it, pick a profile, and choose what to open.</p>
+      <p class="after">Switchboard sits in the menu bar on a Mac, or the system tray on Windows. Click it, pick a profile, and choose what to open.</p>
     </section>
 
-    <section>
-      <h2>The first time you open it</h2>
-      <p>Your computer will show a warning, because the app has not been approved by Apple or Microsoft yet. That approval costs money, and this is a free app. If you want to go ahead, here is how.</p>
-      <div class="grid two">
-        <div class="card">
+    <section id="terminal">
+      <div class="split">
+        <h2>Works from <span>the terminal too.</span></h2>
+        <p>Prefer typing? Install the commands from Settings, and use Switchboard without opening the window.</p>
+      </div>
+<div class="term" role="img" aria-label="Example commands: switchboard list, switchboard run work then claude, switchboard term personal, switchboard up api-service"><span class="c"># see your profiles and projects</span>
+<span class="p">$</span> switchboard list
+
+<span class="c"># run Claude Code as the work profile, in this terminal</span>
+<span class="p">$</span> switchboard run work -- claude
+
+<span class="c"># the short way</span>
+<span class="p">$</span> claude-work
+
+<span class="c"># open a new terminal window for another profile</span>
+<span class="p">$</span> switchboard term personal
+
+<span class="c"># start a project's container, then open Claude Code inside it</span>
+<span class="p">$</span> switchboard up api-service
+<span class="p">$</span> switchboard shell api-service</div>
+      <div class="notes">
+        <div class="note">
+          <h3>Pick your terminal</h3>
+          <p>Terminal, iTerm2, Ghostty, WezTerm, kitty, Alacritty, Windows Terminal or PowerShell.</p>
+        </div>
+        <div class="note">
+          <h3>Or bring your own</h3>
+          <p>Using something else? Type the command that opens it, and Switchboard will use that.</p>
+        </div>
+        <div class="note">
+          <h3>Already in a terminal?</h3>
+          <p><code>switchboard run</code> works right where you are. Nothing new opens.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="first-run">
+      <div class="split">
+        <h2>The first time <span>you open it.</span></h2>
+        <p>Your computer will show a warning, because the app has not been approved by Apple or Microsoft yet. That approval costs money, and this is a free app. If you want to go ahead, here is how.</p>
+      </div>
+      <div class="notes two">
+        <div class="note">
           <h3>On a Mac</h3>
           <ol>
             <li>Open the file you downloaded. Drag Switchboard into Applications.</li>
@@ -75,7 +124,7 @@
             <li>Open System Settings and go to Privacy &amp; Security. Scroll down and click <strong>Open Anyway</strong>.</li>
           </ol>
         </div>
-        <div class="card">
+        <div class="note">
           <h3>On Windows</h3>
           <ol>
             <li>Open the file you downloaded.</li>
@@ -88,22 +137,14 @@
     </section>
 
     <section>
-      <h2>Good to know</h2>
-      <ul class="limits">
-        <li><strong>The Claude windows look the same.</strong> Check which account you are in before you paste anything private.</li>
-        <li><strong>A Claude update could break this.</strong> Running more than one Claude Desktop window is not something Claude officially supports.</li>
-        <li><strong>In a dev container, Claude can still change your project files.</strong> Look over the changes before you keep them.</li>
-        <li><strong>Using a work computer or a work account?</strong> Check that your workplace allows this.</li>
-        <li><strong>The app is new.</strong> It has not been tried on many computers yet.</li>
-      </ul>
-    </section>
-
-    <section>
-      <h2>What you need</h2>
-      <ul>
-        <li>A Mac (macOS 11 or newer) or a PC with Windows 10 or 11.</li>
-        <li>Claude Desktop, Claude Code, or both.</li>
-        <li>Docker, but only if you want to use dev containers.</li>
+      <h2>Good <span>to know.</span></h2>
+      <ul class="list">
+        <li><strong>The Claude windows look the same.</strong><span>Check which account you are in before you paste anything private.</span></li>
+        <li><strong>A Claude update could break this.</strong><span>Running more than one Claude Desktop window is not something Claude officially supports.</span></li>
+        <li><strong>Containers still share the project.</strong><span>Claude can change your project files. Look over the changes before you keep them.</span></li>
+        <li><strong>On a work computer or account?</strong><span>Check that your workplace allows this.</span></li>
+        <li><strong>The app is new.</strong><span>It has not been tried on many computers yet.</span></li>
+        <li><strong>What you need.</strong><span>A Mac (macOS 11 or newer) or a PC with Windows 10 or 11. Claude Desktop, Claude Code, or both. Docker, but only for dev containers.</span></li>
       </ul>
     </section>
   </main>
@@ -113,7 +154,6 @@
     <p><a href="https://github.com/__REPO__">GitHub</a> · <a href="https://github.com/__REPO__/releases">All downloads</a> · <a href="https://github.com/__REPO__/issues">Report a problem</a></p>
   </footer>
 
-  <script src="rain.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

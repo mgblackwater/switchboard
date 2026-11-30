@@ -66,6 +66,36 @@ pub fn content(os: Os, profile: &Profile) -> Result<String> {
     }
 }
 
+/// File name of the launcher for the `switchboard` command itself.
+pub fn app_file_name(os: Os) -> &'static str {
+    match os {
+        Os::Windows => "switchboard.cmd",
+        _ => "switchboard",
+    }
+}
+
+/// A launcher that forwards to the installed app, so `switchboard list`
+/// works in a terminal without the user editing PATH for the app bundle.
+pub fn app_content(os: Os, exe: &Path) -> Result<String> {
+    let exe = exe.to_string_lossy();
+    match os {
+        Os::Windows => {
+            if exe.contains(['%', '"', '!', '^', '&', '|', '<', '>']) {
+                return Err(Error::Invalid(format!(
+                    "Cannot write a launcher for an install path containing % \" ! ^ & | < or >: {exe}"
+                )));
+            }
+            Ok(format!(
+                "@echo off\r\nrem {MARKER}. Runs the Switchboard command line.\r\n\"{exe}\" %*\r\n"
+            ))
+        }
+        _ => Ok(format!(
+            "#!/bin/sh\n# {MARKER}. Runs the Switchboard command line.\nexec {} \"$@\"\n",
+            quote::sh(&exe)
+        )),
+    }
+}
+
 /// Where shims are installed.
 pub fn bin_dir(os: Os, data_root: &Path) -> Result<PathBuf> {
     match os {
@@ -82,19 +112,35 @@ pub fn is_on_path(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Writes one shim per profile into `dir` and returns the files written.
-pub fn install(os: Os, dir: &Path, profiles: &[Profile]) -> Result<Vec<PathBuf>> {
+/// Writes one shim per profile into `dir`, plus the `switchboard` launcher
+/// when `app_exe` is given. Returns the files written.
+pub fn install(
+    os: Os,
+    dir: &Path,
+    profiles: &[Profile],
+    app_exe: Option<&Path>,
+) -> Result<Vec<PathBuf>> {
     fs::create_dir_all(dir)?;
-    let mut written = Vec::new();
+    let mut files: Vec<(PathBuf, String)> = Vec::new();
     for profile in profiles {
-        let path = dir.join(file_name(os, profile));
-        if path.exists() && !is_ours(&path) {
+        files.push((dir.join(file_name(os, profile)), content(os, profile)?));
+    }
+    if let Some(exe) = app_exe {
+        files.push((dir.join(app_file_name(os)), app_content(os, exe)?));
+    }
+    // Check everything before writing anything, so a refusal leaves no
+    // half-installed set behind.
+    for (path, _) in &files {
+        if path.exists() && !is_ours(path) {
             return Err(Error::Invalid(format!(
                 "{} already exists and was not created by Switchboard. Rename the profile or remove that file.",
                 path.display()
             )));
         }
-        fs::write(&path, content(os, profile)?)?;
+    }
+    let mut written = Vec::new();
+    for (path, text) in files {
+        fs::write(&path, text)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -171,7 +217,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bin = dir.path().join("bin");
         let profile = work("/data/a b/code");
-        let written = install(Os::Mac, &bin, std::slice::from_ref(&profile)).unwrap();
+        let written = install(Os::Mac, &bin, std::slice::from_ref(&profile), None).unwrap();
         assert_eq!(
             fs::metadata(&written[0]).unwrap().permissions().mode() & 0o777,
             0o755
@@ -206,7 +252,7 @@ mod tests {
         let profile = work("/data/code");
         let path = dir.path().join(file_name(Os::Mac, &profile));
         fs::write(&path, "#!/bin/sh\necho mine\n").unwrap();
-        assert!(install(Os::Mac, dir.path(), std::slice::from_ref(&profile)).is_err());
+        assert!(install(Os::Mac, dir.path(), std::slice::from_ref(&profile), None).is_err());
         assert!(!remove(Os::Mac, dir.path(), &profile).unwrap());
         assert!(path.exists());
     }
@@ -215,8 +261,55 @@ mod tests {
     fn remove_deletes_own_shim() {
         let dir = tempfile::tempdir().unwrap();
         let profile = work("/data/code");
-        install(Os::Mac, dir.path(), std::slice::from_ref(&profile)).unwrap();
+        install(Os::Mac, dir.path(), std::slice::from_ref(&profile), None).unwrap();
         assert!(remove(Os::Mac, dir.path(), &profile).unwrap());
         assert!(!remove(Os::Mac, dir.path(), &profile).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn app_launcher_forwards_arguments_to_the_app() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        // A stand-in app binary, in a folder with a space like "Application Support".
+        let app_dir = dir.path().join("My App");
+        fs::create_dir(&app_dir).unwrap();
+        let exe = app_dir.join("switchboard-bin");
+        fs::write(&exe, "#!/bin/sh\nprintf '%s' \"$*\"\n").unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let written = install(Os::Mac, &dir.path().join("bin"), &[], Some(&exe)).unwrap();
+        assert_eq!(written.len(), 1);
+        let out = std::process::Command::new(&written[0])
+            .args(["env", "work"])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "env work");
+    }
+
+    #[test]
+    fn windows_app_launcher_content() {
+        let text = app_content(
+            Os::Windows,
+            Path::new(r"C:\Program Files\Switchboard\switchboard.exe"),
+        )
+        .unwrap();
+        assert!(text.ends_with("\"C:\\Program Files\\Switchboard\\switchboard.exe\" %*\r\n"));
+        assert!(app_content(Os::Windows, Path::new(r"C:\a&b\switchboard.exe")).is_err());
+    }
+
+    #[test]
+    fn a_refused_install_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("switchboard"), "#!/bin/sh\necho mine\n").unwrap();
+        let profile = work("/data/code");
+        assert!(install(
+            Os::Mac,
+            dir.path(),
+            std::slice::from_ref(&profile),
+            Some(Path::new("/x/app"))
+        )
+        .is_err());
+        assert!(!dir.path().join(file_name(Os::Mac, &profile)).exists());
     }
 }

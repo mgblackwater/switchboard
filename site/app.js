@@ -17,7 +17,7 @@
   const ua = navigator.userAgent;
   const mine = /Windows/i.test(ua) ? "windows" : /Mac/i.test(ua) ? "mac-arm" : null;
   if (mine) {
-    const button = document.querySelector(`.dl[data-kind="${mine}"]`);
+    const button = document.querySelector(`.pill[data-kind="${mine}"]`);
     if (button) {
       button.classList.add("mine");
       button.parentElement.prepend(button);
@@ -35,14 +35,11 @@
 
     for (const [kind, pattern] of Object.entries(patterns)) {
       const asset = release.assets.find((a) => pattern.test(a.name));
-      const button = document.querySelector(`.dl[data-kind="${kind}"]`);
+      const button = document.querySelector(`.pill[data-kind="${kind}"]`);
       if (asset && button) button.href = asset.browser_download_url;
     }
 
-    const note = document.getElementById("version");
-    const link = note.querySelector("a");
-    note.textContent = `Version ${release.tag_name.replace(/^v/, "")}. Free. `;
-    note.append(link, ".");
+    document.getElementById("version").textContent = `Version ${release.tag_name.replace(/^v/, "")}. Free.`;
   } catch (error) {
     // Leave the fallback links in place.
   }
