@@ -479,11 +479,13 @@ function renderProjects() {
     const [label, tone] = STATUS[p.status] || [p.status, ""];
     const row = el("div", { class: "row" });
 
-    const select = el("select", { "aria-label": `Profile for ${p.name}`, disabled: busy, on: {
+    // Drawn as a tag, not an account switch: the tag only records which
+    // profile this project is for. Sign-in happens inside the container.
+    const select = el("select", { "aria-label": `Tag for ${p.name}`, disabled: busy, on: {
       change: async (event) => {
         const ok = await run("set_project_profile", { id: p.id, profileId: event.target.value });
         if (ok && (p.status === "running" || p.status === "stopped")) {
-          notice("Profile changed. Rebuild the container so it switches to the new profile's login volume.", "info", true);
+          notice("Tag changed. Rebuild the container to use it. Claude Code will ask you to sign in once for this project under the new tag.", "info", true);
         }
       },
     } }, view.profiles.map((x) => el("option", { value: x.id, selected: x.id === p.profile_id }, x.name)));
@@ -524,7 +526,10 @@ function renderProjects() {
     }
     row.append(
       stale || "",
-      el("div", { class: "row-head" }, avatar(profile ? profile.name : "?", profile && profile.color, true), el("strong", {}, p.name), el("span", { class: `badge ${tone}` }, label), el("span", { class: "spacer" }), select),
+      el("div", { class: "row-head" }, el("strong", {}, p.name), el("span", { class: `badge ${tone}` }, label), el("span", { class: "spacer" }),
+        el("span", { class: "tag-label", "aria-hidden": "true" }, "Tag"),
+        el("label", { class: "tag-pick", title: "The tag records which profile this project is for. It does not sign you in." },
+          avatar(profile ? profile.name : "?", profile && profile.color, true), select)),
       el("span", { class: "path" }, p.path),
       el("div", { class: "buttons" }, actions),
       working ? progressBlock(p) : (p.error ? errorBlock(p) : ""));

@@ -102,7 +102,7 @@ The app tells you if that folder is not on your `PATH`.
 
 ### Dev containers
 
-Add a project folder and pick which profile it belongs to. If the folder has no `.devcontainer`, **Generate dev container** writes one with:
+Add a project folder and tag it with a profile. The tag records which account the project is for; you sign in once inside each project's container. If the folder has no `.devcontainer`, **Generate dev container** writes one with:
 
 - the official Claude Code dev container feature
 - the login in a named volume, with the profile in the volume's name. Each project gets its own volume, so one project cannot read or change another's Claude settings, history or hooks. You sign in once per project. (The login cannot be copied from your Mac, because Claude Code keeps it in the macOS Keychain, which a container cannot read.)
