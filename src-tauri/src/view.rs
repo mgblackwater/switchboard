@@ -12,6 +12,8 @@ pub struct View {
     pub projects: Vec<ProjectView>,
     pub terminal: switchboard_core::TerminalApp,
     pub terminal_command: Option<String>,
+    /// Terminals found on this computer.
+    pub terminals: Vec<switchboard_core::TerminalApp>,
     pub cli_installed: bool,
     pub desktop_app: Option<String>,
     pub desktop_app_is_custom: bool,
@@ -112,6 +114,7 @@ pub fn build(state: &AppState, config: &Config) -> View {
         projects,
         terminal: config.terminal,
         terminal_command: config.terminal_command.clone(),
+        terminals: switchboard_core::terminal::installed(os),
         cli_installed: shim_dir.join(shim::app_file_name(os)).is_file(),
         desktop_app: desktop_app.map(|p| p.display().to_string()),
         desktop_app_is_custom: config.desktop_app_path.is_some(),

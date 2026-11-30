@@ -139,7 +139,8 @@ button.chip:hover:not(:disabled) { background: var(--warn-bg); border: 0; }
 .card:hover, .row:hover { border-color: var(--line-strong); }
 .card { padding: 16px; }
 .card-head { display: flex; align-items: center; gap: 10px; }
-.card-head strong { font-size: 15px; font-weight: 500; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-head { flex-wrap: wrap; row-gap: 6px; }
+.card-head strong { font-size: 15px; font-weight: 500; flex: 1 1 120px; min-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Square letter tile in the profile's colour. */
 .avatar {

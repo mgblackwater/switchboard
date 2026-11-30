@@ -55,7 +55,7 @@ Profile folders are stored under:
 
 ### Choosing a terminal
 
-Settings has a terminal picker. On a Mac: Terminal, iTerm2, Ghostty, WezTerm, kitty or Alacritty. On Windows: Windows Terminal, PowerShell, WezTerm or Alacritty.
+Settings has a terminal picker that lists the terminals found on your computer. On a Mac it looks for iTerm2, Ghostty, WezTerm, kitty and Alacritty next to the built-in Terminal. On Windows: Windows Terminal, PowerShell, WezTerm and Alacritty. Herdr is offered on both when the `herdr` command is installed; it opens a new Herdr workspace for the profile and needs Herdr to be running.
 
 If yours is not listed, choose **Custom command** and type the command that opens it. Switchboard does not paste anything into your command. It runs it with these environment variables set, so odd folder names cannot break it:
 
@@ -147,7 +147,7 @@ This first version was built and tested on Linux, which is not one of the target
 | Windows detection of the Claude Desktop install location | **Best guess.** Use Settings > Choose if it is not found |
 | Tray menu | Compiles; **not seen on a real Mac or Windows tray** |
 | Command line | Unit tested and run on Linux; **printing to the console on Windows is untested** |
-| Terminal picker | Terminal and iTerm2 use AppleScript; Ghostty, WezTerm, kitty and Alacritty follow each app's launch flags. **None has been run on a real machine yet** |
+| Terminal picker | Terminal and iTerm2 use AppleScript; Ghostty, WezTerm, kitty and Alacritty follow each app's launch flags; Herdr follows its documented CLI. **None has been run on a real machine yet** |
 | Custom terminal command | Tested by running it through a real shell |
 
 The CI workflow runs the core tests on Mac, Windows and Linux and compiles the app on Mac and Windows, so the first push will show whether it builds on both.

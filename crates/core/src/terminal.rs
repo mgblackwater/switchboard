@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use crate::command::CommandSpec;
-use crate::env::find_in_path;
+use crate::env::{find_in_path, program_name};
 use crate::error::{Error, Result};
 use crate::model::{Os, Profile, TerminalApp, TerminalChoice};
 use crate::quote;
@@ -107,6 +107,10 @@ pub fn open_spec(
 ) -> Result<CommandSpec> {
     if choice.app == TerminalApp::Custom {
         return custom_spec(os, choice.custom, profile, session);
+    }
+    if choice.app == TerminalApp::Herdr {
+        // Herdr takes two commands (create, then run), see `open_in_herdr`.
+        return Ok(herdr_create_spec(os, profile, session));
     }
     match os {
         Os::Mac => {
@@ -221,10 +225,125 @@ fn custom_spec(
     Ok(spec)
 }
 
+/// Step one for Herdr: a new workspace named after the profile. Herdr prints
+/// a JSON description of what it created.
+pub fn herdr_create_spec(os: Os, profile: &Profile, session: &Session) -> CommandSpec {
+    let mut spec = CommandSpec::new(program_name("herdr", os)).args(["workspace", "create"]);
+    if let Some(cwd) = session.cwd {
+        spec = spec.args(["--cwd".to_string(), cwd.to_string_lossy().into_owned()]);
+    }
+    spec.args(["--label", &profile.name, "--focus"])
+}
+
+/// Reads the id of the new workspace's first pane from Herdr's reply.
+pub fn parse_herdr_pane(reply: &str) -> Result<String> {
+    let value: serde_json::Value = serde_json::from_str(reply.trim()).map_err(|_| {
+        Error::Invalid(format!(
+            "Herdr gave an answer that could not be read: {}",
+            reply.trim()
+        ))
+    })?;
+    value["result"]["root_pane"]["pane_id"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| {
+            Error::Invalid("Herdr created a workspace but did not say which pane to use.".into())
+        })
+}
+
+/// Step two for Herdr: type the profile's setup lines into that pane.
+pub fn herdr_run_spec(os: Os, pane: &str, profile: &Profile, session: &Session) -> CommandSpec {
+    // The workspace already starts in the right folder.
+    let in_pane = Session {
+        cwd: None,
+        env: session.env.clone(),
+        run: session.run.clone(),
+    };
+    let script = match os {
+        Os::Windows => powershell_script(profile, &in_pane),
+        _ => posix_script(profile, &in_pane),
+    };
+    CommandSpec::new(program_name("herdr", os)).args(["pane", "run", pane, &script])
+}
+
+fn open_in_herdr(os: Os, profile: &Profile, session: &Session) -> Result<()> {
+    let hint = |e: Error| match e {
+        Error::MissingTool { .. } => Error::MissingTool {
+            tool: "herdr".into(),
+            hint: "Install Herdr, or pick another terminal in Settings.".into(),
+        },
+        Error::CommandFailed { detail, .. } => Error::Invalid(format!(
+            "Herdr did not accept the request. Is Herdr running? Start it and try again. ({detail})"
+        )),
+        other => other,
+    };
+    let reply = herdr_create_spec(os, profile, session)
+        .run()
+        .map_err(hint)?;
+    let pane = parse_herdr_pane(&reply)?;
+    herdr_run_spec(os, &pane, profile, session)
+        .run()
+        .map_err(hint)?;
+    Ok(())
+}
+
+/// The terminals found on this computer, in the order they are offered.
+/// The built-in one (Terminal, or PowerShell on Windows) is always there
+/// and is what `Default` means.
+pub fn installed(os: Os) -> Vec<TerminalApp> {
+    let mut found = vec![TerminalApp::Default];
+    match os {
+        Os::Mac => {
+            let has_app = |bundle: &str| {
+                let mut roots = vec![std::path::PathBuf::from("/Applications")];
+                if let Some(home) = dirs::home_dir() {
+                    roots.push(home.join("Applications"));
+                }
+                roots.iter().any(|root| root.join(bundle).exists())
+            };
+            for (app, bundle) in [
+                (TerminalApp::Iterm, "iTerm.app"),
+                (TerminalApp::Ghostty, "Ghostty.app"),
+                (TerminalApp::Wezterm, "WezTerm.app"),
+                (TerminalApp::Kitty, "kitty.app"),
+                (TerminalApp::Alacritty, "Alacritty.app"),
+            ] {
+                if has_app(bundle) {
+                    found.push(app);
+                }
+            }
+        }
+        Os::Windows => {
+            for (app, exe) in [
+                (TerminalApp::WindowsTerminal, "wt"),
+                (TerminalApp::Powershell, "powershell"),
+                (TerminalApp::Wezterm, "wezterm"),
+                (TerminalApp::Alacritty, "alacritty"),
+            ] {
+                if find_in_path(exe, os).is_some() {
+                    found.push(app);
+                }
+            }
+        }
+        Os::Linux => return found,
+    }
+    if find_in_path("herdr", os).is_some() {
+        found.push(TerminalApp::Herdr);
+    }
+    found
+}
+
 /// Opens a terminal for `profile`, creating its config directory first.
 pub fn open(os: Os, choice: TerminalChoice, profile: &Profile, session: &Session) -> Result<()> {
     if let Some(dir) = &profile.code_config_dir {
         std::fs::create_dir_all(dir)?;
+    }
+    if choice.app == TerminalApp::Herdr {
+        if os == Os::Linux {
+            return Err(Error::Unsupported("Opening a terminal window".into()));
+        }
+        return open_in_herdr(os, profile, session);
     }
     let has_wt = os == Os::Windows && find_in_path("wt", os).is_some();
     open_spec(os, choice, profile, session, has_wt)?.spawn_detached()?;
@@ -517,5 +636,73 @@ mod tests {
         )
         .unwrap();
         assert_eq!(spec.program, "wt.exe");
+    }
+
+    #[test]
+    fn herdr_creates_a_workspace_then_runs_the_setup_in_its_pane() {
+        let cwd = PathBuf::from("/repos/my app");
+        let session = Session {
+            cwd: Some(&cwd),
+            env: vec![],
+            run: Some("claude".into()),
+        };
+        let create = herdr_create_spec(Os::Mac, &work(), &session);
+        assert_eq!(create.program, "herdr");
+        assert_eq!(
+            create.args,
+            [
+                "workspace",
+                "create",
+                "--cwd",
+                "/repos/my app",
+                "--label",
+                "Work",
+                "--focus"
+            ]
+        );
+
+        let reply = r#"{"id":"1","result":{"workspace":{"workspace_id":"w3"},"tab":{"tab_id":"w3:t1"},"root_pane":{"pane_id":"w3:p1"}}}"#;
+        let pane = parse_herdr_pane(reply).unwrap();
+        assert_eq!(pane, "w3:p1");
+
+        let run = herdr_run_spec(Os::Mac, &pane, &work(), &session);
+        assert_eq!(&run.args[..3], ["pane", "run", "w3:p1"]);
+        // No `cd`: the workspace was created in the folder already.
+        assert_eq!(
+            run.args[3],
+            r"export CLAUDE_CONFIG_DIR='/data/it'\''s mine/code' && export SWITCHBOARD_PROFILE='work' && claude"
+        );
+    }
+
+    #[test]
+    fn herdr_reply_without_a_pane_is_a_clear_error() {
+        for bad in [
+            "",
+            "not json",
+            r#"{"result":{}}"#,
+            r#"{"error":{"message":"no server"}}"#,
+        ] {
+            assert!(parse_herdr_pane(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn open_spec_for_herdr_is_the_create_step() {
+        let spec = open_spec(
+            Os::Mac,
+            app(TerminalApp::Herdr),
+            &work(),
+            &Session::default(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(&spec.args[..2], ["workspace", "create"]);
+    }
+
+    #[test]
+    fn built_in_terminal_is_always_offered() {
+        for os in [Os::Mac, Os::Windows, Os::Linux] {
+            assert_eq!(installed(os)[0], TerminalApp::Default);
+        }
     }
 }

@@ -7,26 +7,25 @@ const invoke = tauri ? tauri.core.invoke : () => Promise.reject("Not running ins
 // Calm colours that read well as small tiles on a dark background.
 const COLORS = ["#3ec9b0", "#e8894f", "#6f9bf0", "#63c174", "#a78bfa", "#9ca3af"];
 
-const TERMINALS = {
-  mac: [
-    ["default", "Terminal"],
-    ["iterm", "iTerm2"],
-    ["ghostty", "Ghostty"],
-    ["wezterm", "WezTerm"],
-    ["kitty", "kitty"],
-    ["alacritty", "Alacritty"],
-    ["custom", "Custom command…"],
-  ],
-  windows: [
-    ["default", "Windows Terminal if installed, else PowerShell"],
-    ["windows-terminal", "Windows Terminal"],
-    ["powershell", "PowerShell window"],
-    ["wezterm", "WezTerm"],
-    ["alacritty", "Alacritty"],
-    ["custom", "Custom command…"],
-  ],
-  linux: [["default", "Not supported on Linux"]],
+// Names for the terminals the app can open. Which ones are offered comes
+// from the backend, which checks what is installed.
+const TERMINAL_NAMES = {
+  "default": { mac: "Terminal", windows: "Windows Terminal if installed, else PowerShell", linux: "Not supported on Linux" },
+  "iterm": "iTerm2",
+  "ghostty": "Ghostty",
+  "wezterm": "WezTerm",
+  "kitty": "kitty",
+  "alacritty": "Alacritty",
+  "herdr": "Herdr (new workspace)",
+  "windows-terminal": "Windows Terminal",
+  "powershell": "PowerShell window",
+  "custom": "Custom command…",
 };
+
+function terminalName(value) {
+  const name = TERMINAL_NAMES[value] || value;
+  return typeof name === "string" ? name : (name[view.os] || name.mac);
+}
 
 const CUSTOM_HINT = {
   mac: 'Your command is run by sh. The lines to run are in $SWITCHBOARD_SCRIPT and the folder is in $SWITCHBOARD_CWD. Example: myterm -e /bin/sh -c "$SWITCHBOARD_SCRIPT"',
@@ -367,9 +366,11 @@ function renderProfiles() {
         p.shim_installed ? "" : " (install commands in Settings)"),
       el("div", { class: "buttons" },
         button("Desktop", () => run("launch_desktop", { id: p.id }, { done: `Opening Claude Desktop for ${p.name}.` }),
-          { disabled: !view.desktop_app }),
-        button("Terminal", () => run("open_terminal", { id: p.id, runClaude: false })),
-        button("Claude Code", () => run("open_terminal", { id: p.id, runClaude: true }), { disabled: !view.tools.claude })));
+          { disabled: !view.desktop_app, title: "Open the Claude Desktop app signed in to this profile" }),
+        button("Terminal", () => run("open_terminal", { id: p.id, runClaude: false }),
+          { title: "Open an empty terminal set to this profile. You type the commands." }),
+        button("Start Claude Code", () => run("open_terminal", { id: p.id, runClaude: true }),
+          { disabled: !view.tools.claude, title: "Open a terminal and start Claude Code in it straight away" })));
     return card;
   }));
 }
@@ -440,11 +441,19 @@ function renderProjects() {
 
 function renderSettings() {
   const select = $("terminal");
-  const options = TERMINALS[view.os] || TERMINALS.linux;
-  const known = options.some(([value]) => value === view.terminal);
-  const current = known ? view.terminal : "default";
-  select.replaceChildren(...options.map(([value, label]) => el("option", { value, selected: value === current }, label)));
+  // Installed terminals, then the saved choice even if it has since been
+  // removed (marked, so it is clear why it will not open), then Custom.
+  const current = view.terminal;
+  const values = [...view.terminals];
+  const missing = current !== "custom" && !values.includes(current);
+  if (missing) values.push(current);
+  if (view.os !== "linux") values.push("custom");
+  select.replaceChildren(...values.map((value) => el("option", { value, selected: value === current },
+    terminalName(value) + (missing && value === current ? " (not found)" : ""))));
   select.disabled = busy;
+  $("terminal-found").textContent = view.os === "linux" ? "" : (current === "herdr"
+    ? "Opens a new Herdr workspace for the profile. Herdr must be running."
+    : "Showing the terminals found on this computer.");
 
   const custom = current === "custom";
   $("terminal-custom").hidden = !custom;
@@ -457,13 +466,13 @@ function renderSettings() {
   $("desktop-app").textContent = view.desktop_app || "Not found";
   $("reset-desktop").hidden = !view.desktop_app_is_custom;
 
-  const missing = view.profiles.filter((p) => !p.shim_installed).length + (view.cli_installed ? 0 : 1);
+  const notInstalled = view.profiles.filter((p) => !p.shim_installed).length + (view.cli_installed ? 0 : 1);
   const pathNote = view.shim_dir_on_path ? "" : ` Add ${view.shim_dir} to your PATH to use them.`;
-  $("shim-text").textContent = missing === 0
+  $("shim-text").textContent = notInstalled === 0
     ? `Installed in ${view.shim_dir}.${pathNote} Try: switchboard help`
     : `Adds the switchboard command, and one command per profile such as claude-work, to ${view.shim_dir}.${pathNote}`;
   $("install-shims").disabled = busy;
-  $("install-shims").textContent = missing === 0 ? "Reinstall commands" : "Install commands";
+  $("install-shims").textContent = notInstalled === 0 ? "Reinstall commands" : "Install commands";
 }
 
 function render() {
