@@ -135,9 +135,17 @@ fn devcontainer_json(options: &Options) -> String {
     let mut config = json!({
         "name": "Claude Code",
         "build": { "dockerfile": "Dockerfile" },
+        // Claude Code needs Node.js and npm. The plain Ubuntu image has
+        // neither, and the Claude Code feature cannot always install them
+        // itself, so the Node feature is listed and ordered first.
         "features": {
+            "ghcr.io/devcontainers/features/node:1": {},
             "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
         },
+        "overrideFeatureInstallOrder": [
+            "ghcr.io/devcontainers/features/node",
+            "ghcr.io/anthropics/devcontainer-features/claude-code"
+        ],
         "remoteUser": USER,
         "mounts": [
             format!("source=claude-code-config-{profile}-${{devcontainerId}},target={CLAUDE_DIR},type=volume")
@@ -298,6 +306,20 @@ mod tests {
             "/home/vscode/.claude"
         );
         assert_eq!(config["remoteUser"], "vscode");
+    }
+
+    #[test]
+    fn node_is_installed_before_claude_code() {
+        let files = render(&Options::default()).unwrap();
+        let config: serde_json::Value =
+            serde_json::from_str(get(&files, "devcontainer.json")).unwrap();
+        let features: Vec<&String> = config["features"].as_object().unwrap().keys().collect();
+        assert_eq!(features.len(), 2);
+        assert!(features[0].contains("features/node"), "{features:?}");
+        assert!(features[1].contains("claude-code"), "{features:?}");
+        let order = config["overrideFeatureInstallOrder"].as_array().unwrap();
+        assert!(order[0].as_str().unwrap().ends_with("features/node"));
+        assert!(order[1].as_str().unwrap().ends_with("claude-code"));
     }
 
     #[test]
