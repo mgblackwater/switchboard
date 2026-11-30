@@ -81,6 +81,14 @@ pub fn validate_domain(domain: &str) -> Result<()> {
     }
 }
 
+/// The embedded templates with LF line endings. `include_str!` takes the
+/// files as checked out, and a Windows checkout with `core.autocrlf` turns
+/// them into CRLF, which bash inside the container cannot run
+/// (`set: pipefail\r: invalid option`). The release builds on Windows.
+fn lf(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
 /// Renders every file of the template without touching the disk.
 pub fn render(options: &Options) -> Result<Vec<File>> {
     let mut files = vec![
@@ -99,7 +107,7 @@ pub fn render(options: &Options) -> Result<Vec<File>> {
         },
     ];
     if options.firewall {
-        let mut domains = DEFAULT_DOMAINS.to_string();
+        let mut domains = lf(DEFAULT_DOMAINS);
         let extra: Vec<String> = options
             .extra_domains
             .iter()
@@ -116,7 +124,7 @@ pub fn render(options: &Options) -> Result<Vec<File>> {
         }
         files.push(File {
             name: "init-firewall.sh",
-            content: FIREWALL_SCRIPT.to_string(),
+            content: lf(FIREWALL_SCRIPT),
         });
         files.push(File {
             name: "allowed-domains.txt",
@@ -431,6 +439,18 @@ mod tests {
         }
         assert!(get(&files, "Dockerfile")
             .contains("COPY init-firewall.sh /usr/local/bin/switchboard-firewall.sh"));
+    }
+
+    #[test]
+    fn generated_files_have_lf_line_endings() {
+        let opts = Options {
+            extra_domains: vec!["example.org".into()],
+            ..Options::default()
+        };
+        for file in render(&opts).unwrap() {
+            assert!(!file.content.contains('\r'), "{}", file.name);
+        }
+        assert_eq!(lf("a\r\nb\n"), "a\nb\n");
     }
 
     #[test]
