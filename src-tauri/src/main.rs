@@ -36,15 +36,15 @@ fn main() {
         std::process::exit(cli::run(&args, os, &root));
     }
 
-    // Must happen before any tool lookup: see `adopt_login_shell_path`.
-    env::adopt_login_shell_path(os);
-
     // A config file that cannot be parsed is kept on disk untouched and the
     // error is shown in the window, so nothing is silently overwritten.
     let (config, load_error) = match store::load(&root) {
         Ok(config) => (config, None),
         Err(e) => (Config::default(), Some(e.to_string())),
     };
+
+    // Must happen before any tool lookup: see `adopt_login_shell_path`.
+    env::adopt_login_shell_path(os, &config.tool_dirs);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -60,6 +60,8 @@ fn main() {
         .manage(commands::LoadError(load_error))
         .invoke_handler(tauri::generate_handler![
             commands::get_view,
+            commands::recheck_tools,
+            commands::add_tool_folder,
             commands::add_profile,
             commands::update_profile,
             commands::remove_profile,

@@ -47,37 +47,96 @@ pub fn program_name(name: &str, os: Os) -> String {
 
 /// Apps started from Finder or the Dock get a bare PATH without Homebrew,
 /// nvm or Docker's bin directory, so `docker` and `devcontainer` would look
-/// missing. This asks the user's login shell for its PATH and adopts it.
+/// missing. This rebuilds PATH from three sources, in order:
+///
+/// 1. `extra`: folders the user added by hand in the app.
+/// 2. The PATH of the user's login shell.
+/// 3. The current PATH, then the usual install folders that exist.
+///
 /// Does nothing on Windows, where GUI apps inherit the full PATH.
-pub fn adopt_login_shell_path(os: Os) {
+pub fn adopt_login_shell_path(os: Os, extra: &[PathBuf]) {
     if os == Os::Windows {
         return;
     }
-    let current = std::env::var("PATH").unwrap_or_default();
-    let merged = match login_shell_path() {
-        Some(shell_path) => merge_paths(&shell_path, &current),
-        None => merge_paths(&current, "/opt/homebrew/bin:/usr/local/bin"),
-    };
-    std::env::set_var("PATH", merged);
+    let mut parts: Vec<String> = extra
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    if let Some(shell_path) = login_shell_path() {
+        parts.push(shell_path);
+    }
+    parts.push(std::env::var("PATH").unwrap_or_default());
+    parts.extend(well_known_dirs(dirs::home_dir().as_deref()));
+    std::env::set_var("PATH", merge_paths(&parts.join(":"), ""));
+}
+
+/// Folders where developer tools are commonly installed. Version managers
+/// such as mise and asdf put small launchers ("shims") in one folder, which
+/// is what lets a tool be found without running the shell's start-up files.
+fn well_known_dirs(home: Option<&Path>) -> Vec<String> {
+    let mut dirs: Vec<PathBuf> = vec!["/opt/homebrew/bin".into(), "/usr/local/bin".into()];
+    if let Some(home) = home {
+        for rel in [
+            ".local/bin",
+            ".npm-global/bin",
+            ".volta/bin",
+            ".bun/bin",
+            ".local/share/mise/shims",
+            ".asdf/shims",
+            ".local/share/fnm/aliases/default/bin",
+            ".nvm/current/bin",
+            "Library/pnpm",
+            ".docker/bin",
+            ".orbstack/bin",
+            ".rd/bin",
+        ] {
+            dirs.push(home.join(rel));
+        }
+    }
+    dirs.push("/Applications/Docker.app/Contents/Resources/bin".into());
+    dirs.into_iter()
+        .filter(|d| d.is_dir())
+        .map(|d| d.to_string_lossy().into_owned())
+        .collect()
 }
 
 const MARK: &str = "__SWITCHBOARD_PATH__";
+
+/// The command given to the login shell. Tools such as mise, asdf and
+/// direnv only fix PATH just before a prompt is drawn, which never happens
+/// for a one-off command, so those "before prompt" hooks are run by hand.
+fn path_probe_script(shell: &str) -> String {
+    let print = format!("printf '%s%s%s' {MARK} \"$PATH\" {MARK}");
+    let name = Path::new(shell)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match name.as_str() {
+        "zsh" => format!(
+            "{{ for f in $chpwd_functions $precmd_functions; do \"$f\"; done; }} >/dev/null 2>&1; {print}"
+        ),
+        "bash" => format!("{{ eval \"${{PROMPT_COMMAND:-}}\"; }} >/dev/null 2>&1; {print}"),
+        _ => print,
+    }
+}
 
 fn login_shell_path() -> Option<String> {
     let shell = std::env::var("SHELL")
         .ok()
         .filter(|s| Path::new(s).is_absolute())?;
-    // Markers fence the value off from anything rc files print.
-    let script = format!("printf '%s%s%s' {MARK} \"$PATH\" {MARK}");
+    run_path_probe(&shell)
+}
+
+fn run_path_probe(shell: &str) -> Option<String> {
     let mut child = Command::new(shell)
-        .args(["-ilc", &script])
+        .args(["-ilc", &path_probe_script(shell)])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
     // A misbehaving rc file must not hang app start-up.
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(8);
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
@@ -121,6 +180,49 @@ mod tests {
         assert_eq!(extract_marked(&out).as_deref(), Some("/a:/b"));
         assert_eq!(extract_marked("no markers"), None);
         assert_eq!(extract_marked(&format!("{MARK}{MARK}")), None);
+    }
+
+    #[test]
+    fn well_known_dirs_lists_only_folders_that_exist() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join(".local/share/mise/shims")).unwrap();
+        let dirs = well_known_dirs(Some(home.path()));
+        let shims = home
+            .path()
+            .join(".local/share/mise/shims")
+            .to_string_lossy()
+            .into_owned();
+        assert!(dirs.contains(&shims));
+        assert!(!dirs.iter().any(|d| d.ends_with(".volta/bin")));
+    }
+
+    /// The case that broke for a real user: a version manager that only
+    /// adds its folder to PATH from a "before prompt" hook.
+    #[cfg(unix)]
+    #[test]
+    fn probe_sees_path_set_by_a_prompt_hook() {
+        for (shell, rc, hook) in [
+            ("/bin/zsh", ".zshrc", "late_path() { export PATH=\"/hooked/bin:$PATH\"; }\nprecmd_functions+=(late_path)\n"),
+            ("/bin/bash", ".bashrc", "PROMPT_COMMAND='export PATH=\"/hooked/bin:$PATH\"'\n"),
+        ] {
+            let shell = if std::path::Path::new(shell).exists() { shell.to_string() } else { format!("/usr{shell}") };
+            if !std::path::Path::new(&shell).exists() {
+                eprintln!("skipping {shell}: not installed");
+                continue;
+            }
+            let home = tempfile::tempdir().unwrap();
+            std::fs::write(home.path().join(rc), hook).unwrap();
+            let out = Command::new(&shell)
+                .args(["-ic", &path_probe_script(&shell)])
+                .env("HOME", home.path())
+                .env("ZDOTDIR", home.path())
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .unwrap();
+            let path = extract_marked(&String::from_utf8_lossy(&out.stdout)).unwrap_or_default();
+            assert!(path.starts_with("/hooked/bin:"), "{shell}: {path}");
+        }
     }
 
     #[test]

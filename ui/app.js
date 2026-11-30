@@ -207,16 +207,136 @@ function openTemplateDialog(project) {
   dialog.showModal();
 }
 
+// -------------------------------------------------------------------- help
+
+/** A command with a Copy button. The text can also be selected by hand. */
+function commandLine(text) {
+  const copy = button("Copy", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = "Copied";
+    } catch (error) {
+      copy.textContent = "Select and copy";
+    }
+    setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+  });
+  copy.disabled = false;
+  return el("div", { class: "cmd" }, el("code", {}, text), copy);
+}
+
+/**
+ * For a tool that is installed but not found: let the user point at the
+ * folder it lives in. `which <tool>` in a terminal prints that folder.
+ */
+function alreadyInstalled(tool, topic) {
+  const choose = button("Choose its folder…", async () => {
+    try {
+      const next = await invoke("add_tool_folder");
+      if (!next) return;
+      view = next;
+      render();
+      if (topicReady(topic)) {
+        $("help-dialog").close();
+        notice("Found it. You are all set.");
+      } else {
+        notice(`That folder does not contain ${tool}. Pick the folder that "which ${tool}" prints, without the last part.`, "error", true);
+      }
+    } catch (error) {
+      notice(String(error), "error", true);
+    }
+  });
+  choose.disabled = false;
+  return [
+    el("p", {}, bold("Already installed?"), " Press Check again first. If Switchboard still cannot see it, find where it is:"),
+    commandLine(`which ${tool}`),
+    el("p", { class: "after-cmd" }, "That prints something like /some/folder/", tool, ". Choose /some/folder here:"),
+    choose,
+  ];
+}
+
+const step = (...content) => el("li", {}, ...content);
+const bold = (text) => el("strong", {}, text);
+
+/** What to show for each missing tool, per operating system. */
+function helpContent(topic) {
+  const mac = view.os !== "windows";
+  switch (topic) {
+    case "devcontainer":
+      return ["Install the dev container tool", [
+        el("p", {}, "Switchboard uses a small command-line tool called devcontainer to start containers. It is free and made by the same people as VS Code dev containers. Open a terminal and run one of these."),
+        el("ol", {},
+          mac
+            ? step(bold("If you use Homebrew:"), commandLine("brew install devcontainer"))
+            : step(bold("Install Node.js first"), " if you do not have it, from nodejs.org."),
+          step(bold(mac ? "Or, if you have Node.js:" : "Then run:"), commandLine("npm install -g @devcontainers/cli")),
+          step(bold("Check that it worked:"), commandLine("devcontainer --version")),
+          step("Come back here and press ", bold("Check again"), ".")),
+        ...(mac ? alreadyInstalled("devcontainer", "devcontainer") : []),
+      ]];
+    case "docker":
+      return [view.tools.docker ? "Start Docker" : "Install Docker", [
+        el("p", {}, view.tools.docker
+          ? "Docker is installed but is not running. Containers cannot start until it is."
+          : "Dev containers run inside Docker. You only need it if you want to use dev containers."),
+        el("ol", {},
+          view.tools.docker ? null : step(bold("Install Docker Desktop"), " from docker.com. On a Mac, OrbStack and Colima also work."),
+          step(bold("Open Docker"), " and wait until it says it is running."),
+          step(bold("Check that it worked:"), commandLine("docker ps")),
+          step("Come back here and press ", bold("Check again"), ".")),
+      ]];
+    case "claude":
+      return ["Install Claude Code", [
+        el("p", {}, "The Claude Code buttons and the claude-work style commands need Claude Code installed. You can still use Switchboard for Claude Desktop without it."),
+        el("ol", {},
+          step(bold("Install it:"), commandLine(mac ? "curl -fsSL https://claude.ai/install.sh | bash" : "irm https://claude.ai/install.ps1 | iex")),
+          step(bold("Check that it worked:"), commandLine("claude --version")),
+          step("Come back here and press ", bold("Check again"), ".")),
+        ...(mac ? alreadyInstalled("claude", "claude") : []),
+      ]];
+    default:
+      return ["Find Claude Desktop", [
+        el("p", {}, "Switchboard could not find the Claude Desktop app."),
+        el("ol", {},
+          step(bold("Not installed?"), " Download it from claude.com/download and install it."),
+          step(bold("Installed somewhere unusual?"), " Close this, go to Settings, and use ", bold("Choose…"), " next to Claude Desktop location."),
+          step("Then press ", bold("Check again"), ".")),
+      ]];
+  }
+}
+
+let helpTopic = null;
+
+function openHelp(topic) {
+  helpTopic = topic;
+  const [title, body] = helpContent(topic);
+  $("help-title").textContent = title;
+  $("help-body").replaceChildren(...body);
+  const dialog = $("help-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+/** True when the tool behind a help topic is now available. */
+function topicReady(topic) {
+  const t = view.tools;
+  if (topic === "devcontainer") return t.devcontainer;
+  if (topic === "docker") return t.docker && t.docker_running;
+  if (topic === "claude") return t.claude;
+  return Boolean(view.desktop_app);
+}
+
 // ------------------------------------------------------------------ render
 
 function renderTools() {
   const t = view.tools;
-  const chip = (ok, good, bad) => el("span", { class: `chip ${ok ? "ok" : "missing"}` }, ok ? good : bad);
+  // A missing tool is a button that explains how to get it.
+  const chip = (ok, good, bad, topic) => ok
+    ? el("span", { class: "chip ok" }, good)
+    : el("button", { class: "chip missing", type: "button", title: "Show how to fix this", on: { click: () => openHelp(topic) } }, bad);
   $("tools").replaceChildren(
-    chip(Boolean(view.desktop_app), "Claude Desktop found", "Claude Desktop not found"),
-    chip(t.claude, "Claude Code found", "Claude Code not on PATH"),
-    chip(t.docker && t.docker_running, "Docker running", t.docker ? "Docker not running" : "Docker not installed"),
-    chip(t.devcontainer, "devcontainer CLI found", "devcontainer CLI missing"),
+    chip(Boolean(view.desktop_app), "Claude Desktop found", "Claude Desktop not found", "desktop"),
+    chip(t.claude, "Claude Code found", "Claude Code not found", "claude"),
+    chip(t.docker && t.docker_running, "Docker running", t.docker ? "Docker not running" : "Docker not installed", "docker"),
+    chip(t.devcontainer, "devcontainer tool found", "devcontainer tool missing", "devcontainer"),
   );
 }
 
@@ -265,7 +385,14 @@ function renderProjects() {
     return;
   }
   const canRun = view.tools.devcontainer && view.tools.docker && view.tools.docker_running;
-  box.replaceChildren(...view.projects.map((p) => {
+  // Say what is missing right where the greyed-out buttons are.
+  const missing = !view.tools.devcontainer ? "devcontainer" : "docker";
+  const setup = canRun ? null : el("div", { class: "setup-note" },
+    el("span", {}, !view.tools.devcontainer
+      ? "Containers cannot start yet: the devcontainer tool is not installed."
+      : (view.tools.docker ? "Containers cannot start yet: Docker is not running." : "Containers cannot start yet: Docker is not installed.")),
+    button("Show me how", () => openHelp(missing)));
+  box.replaceChildren(setup || "", ...view.projects.map((p) => {
     const profile = view.profiles.find((x) => x.id === p.profile_id);
     const [label, tone] = STATUS[p.status] || [p.status, ""];
     const row = el("div", { class: "row" });
@@ -352,6 +479,19 @@ function render() {
 
 $("add-profile").addEventListener("click", () => view && openProfileDialog());
 $("notice").addEventListener("click", clearNotice);
+
+$("help-recheck").addEventListener("click", async () => {
+  const topic = helpTopic;
+  const ok = await run("recheck_tools");
+  if (!ok || !topic) return;
+  if (topicReady(topic)) {
+    $("help-dialog").close();
+    notice("Found it. You are all set.");
+  } else {
+    openHelp(topic);
+    notice("Still not found. See “Already installed?” in the help window for another way.", "error", true);
+  }
+});
 
 $("add-project").addEventListener("click", async () => {
   if (!view || busy) return;

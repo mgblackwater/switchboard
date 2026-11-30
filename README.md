@@ -112,6 +112,8 @@ Add a project folder and pick which profile it belongs to. If the folder has no 
 
 Start, stop, rebuild and "open Claude Code in the container" are buttons in the app and entries in the tray menu. If you move a project to another profile, rebuild the container, because Docker fixes a container's volumes when it is created.
 
+If a tool is missing, the status line at the top of the app turns amber. Click it for install steps and a **Check again** button. If a tool is installed but the app cannot see it, the same window lets you point at its folder.
+
 This needs Docker running and the dev container CLI:
 
 ```

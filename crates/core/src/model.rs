@@ -189,6 +189,9 @@ pub struct Config {
     /// Overrides auto-detection of the Claude Desktop app.
     #[serde(default)]
     pub desktop_app_path: Option<PathBuf>,
+    /// Folders the user added so tools installed in unusual places are found.
+    #[serde(default)]
+    pub tool_dirs: Vec<PathBuf>,
 }
 
 impl Config {

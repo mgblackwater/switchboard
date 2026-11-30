@@ -64,6 +64,38 @@ pub fn get_view(app: AppHandle) -> View {
     fresh_view(&app)
 }
 
+/// Looks for the helper tools again. A tool installed while the app is open
+/// may live in a folder that was not on PATH at start-up, so the login
+/// shell's PATH is read again first.
+#[tauri::command(async)]
+pub fn recheck_tools(app: AppHandle) -> View {
+    let dirs = snapshot(&app).tool_dirs;
+    switchboard_core::env::adopt_login_shell_path(state(&app).os, &dirs);
+    fresh_view(&app)
+}
+
+/// Lets the user point at the folder that holds a tool the app cannot find.
+/// Returns `None` if they cancelled the folder picker.
+#[tauri::command(async)]
+pub fn add_tool_folder(app: AppHandle) -> CmdResult<Option<View>> {
+    let Some(folder) = app
+        .dialog()
+        .file()
+        .blocking_pick_folder()
+        .and_then(|p| p.into_path().ok())
+    else {
+        return Ok(None);
+    };
+    let dirs = mutate(&app, |config| {
+        if !config.tool_dirs.contains(&folder) {
+            config.tool_dirs.push(folder);
+        }
+        Ok(config.tool_dirs.clone())
+    })?;
+    switchboard_core::env::adopt_login_shell_path(state(&app).os, &dirs);
+    Ok(Some(fresh_view(&app)))
+}
+
 // ---------------------------------------------------------------- profiles
 
 #[tauri::command(async)]
