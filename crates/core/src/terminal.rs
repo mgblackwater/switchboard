@@ -109,7 +109,10 @@ pub fn open_spec(
         return custom_spec(os, choice.custom, profile, session);
     }
     if choice.app == TerminalApp::Herdr {
-        // Herdr takes two commands (create, then run), see `open_in_herdr`.
+        return Ok(herdr_app_spec(os, profile, session, "hc", 0));
+    }
+    if choice.app == TerminalApp::HerdrTui {
+        // The terminal app takes two commands (create, then run), see `open_in_herdr`.
         return Ok(herdr_create_spec(os, profile, session));
     }
     match os {
@@ -225,7 +228,118 @@ fn custom_spec(
     Ok(spec)
 }
 
-/// Step one for Herdr: a new workspace named after the profile. Herdr prints
+/// The Herdr desktop app keeps its terminals in a background service,
+/// herdr-core, which is driven by the `hc` command. This starts a new
+/// terminal there for the profile; the app shows it in its list.
+///
+/// The profile is passed with `--env`, so nothing has to be typed into the
+/// terminal. `stamp` makes the terminal's name unique.
+pub fn herdr_app_spec(
+    os: Os,
+    profile: &Profile,
+    session: &Session,
+    hc: &str,
+    stamp: u64,
+) -> CommandSpec {
+    let mut spec = CommandSpec::new(hc).args(["run", "--bg"]);
+    if let Some(cwd) = session.cwd {
+        spec = spec.args(["--cwd".to_string(), cwd.to_string_lossy().into_owned()]);
+    }
+    spec = spec.args(["--name".to_string(), format!("{}-{stamp}", profile.id)]);
+    if let Some(dir) = &profile.code_config_dir {
+        spec = spec.args([
+            "--env".to_string(),
+            format!("CLAUDE_CONFIG_DIR={}", dir.display()),
+        ]);
+    }
+    spec = spec.args([
+        "--env".to_string(),
+        format!("SWITCHBOARD_PROFILE={}", profile.id),
+    ]);
+    for (key, value) in &session.env {
+        spec = spec.args(["--env".to_string(), format!("{key}={value}")]);
+    }
+    // With no program, herdr-core starts the user's shell, which is what an
+    // empty terminal should be. The default profile is the exception: it
+    // must clear CLAUDE_CONFIG_DIR, and `--env` can only set variables.
+    let clear = profile.code_config_dir.is_none();
+    match os {
+        Os::Windows => match &session.run {
+            Some(_) => {
+                let in_terminal = Session {
+                    cwd: None,
+                    env: Vec::new(),
+                    run: session.run.clone(),
+                };
+                let encoded = quote::powershell_encoded(&powershell_script(profile, &in_terminal));
+                spec.args([
+                    "--",
+                    "powershell.exe",
+                    "-NoExit",
+                    "-EncodedCommand",
+                    &encoded,
+                ])
+            }
+            None => spec,
+        },
+        _ => {
+            let unset = if clear {
+                "unset CLAUDE_CONFIG_DIR; "
+            } else {
+                ""
+            };
+            let shell = "\"${SHELL:-/bin/zsh}\"";
+            match (&session.run, clear) {
+                // Through the user's own shell, so their PATH finds the command.
+                (Some(line), _) => {
+                    let inner = quote::sh(&format!("exec {line}"));
+                    spec.args([
+                        "--",
+                        "/bin/sh",
+                        "-c",
+                        &format!("{unset}exec {shell} -lic {inner}"),
+                    ])
+                }
+                (None, true) => {
+                    spec.args(["--", "/bin/sh", "-c", &format!("{unset}exec {shell} -l")])
+                }
+                (None, false) => spec,
+            }
+        }
+    }
+}
+
+fn open_in_herdr_app(os: Os, profile: &Profile, session: &Session) -> Result<()> {
+    let hc = ["hc", "herdr-core"]
+        .into_iter()
+        .find(|name| find_in_path(name, os).is_some())
+        .map(|name| program_name(name, os))
+        .ok_or_else(|| Error::MissingTool {
+            tool: "hc (herdr-core)".into(),
+            hint: "It is the command that comes with the Herdr app. Run `which hc` in a terminal, then add the folder it prints under Settings > Extra tool folders.".into(),
+        })?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() % 100_000)
+        .unwrap_or(0);
+    herdr_app_spec(os, profile, session, &hc, stamp)
+        .run()
+        .map_err(|e| match e {
+            Error::CommandFailed { detail, .. } => {
+                Error::Invalid(format!("Herdr could not start the terminal. {detail}"))
+            }
+            other => other,
+        })?;
+    // Bring the app forward so the new terminal is in view. Best effort.
+    if os == Os::Mac {
+        let _ = CommandSpec::new("open")
+            .args(["-a", "Herdr"])
+            .spawn_detached();
+    }
+    Ok(())
+}
+
+/// Step one for Herdr's terminal app: a new workspace named after the profile. Herdr prints
 /// a JSON description of what it created.
 pub fn herdr_create_spec(os: Os, profile: &Profile, session: &Session) -> CommandSpec {
     let mut spec = CommandSpec::new(program_name("herdr", os)).args(["workspace", "create"]);
@@ -292,16 +406,16 @@ fn open_in_herdr(os: Os, profile: &Profile, session: &Session) -> Result<()> {
 /// The built-in one (Terminal, or PowerShell on Windows) is always there
 /// and is what `Default` means.
 pub fn installed(os: Os) -> Vec<TerminalApp> {
+    let has_app = |bundle: &str| {
+        let mut roots = vec![std::path::PathBuf::from("/Applications")];
+        if let Some(home) = dirs::home_dir() {
+            roots.push(home.join("Applications"));
+        }
+        roots.iter().any(|root| root.join(bundle).exists())
+    };
     let mut found = vec![TerminalApp::Default];
     match os {
         Os::Mac => {
-            let has_app = |bundle: &str| {
-                let mut roots = vec![std::path::PathBuf::from("/Applications")];
-                if let Some(home) = dirs::home_dir() {
-                    roots.push(home.join("Applications"));
-                }
-                roots.iter().any(|root| root.join(bundle).exists())
-            };
             for (app, bundle) in [
                 (TerminalApp::Iterm, "iTerm.app"),
                 (TerminalApp::Ghostty, "Ghostty.app"),
@@ -328,8 +442,14 @@ pub fn installed(os: Os) -> Vec<TerminalApp> {
         }
         Os::Linux => return found,
     }
-    if find_in_path("herdr", os).is_some() {
+    // The Herdr app is offered when either the app or its command is found.
+    // If only the app is there, opening a terminal explains what is missing.
+    let herdr_app = os == Os::Mac && has_app("Herdr.app");
+    if herdr_app || find_in_path("hc", os).is_some() || find_in_path("herdr-core", os).is_some() {
         found.push(TerminalApp::Herdr);
+    }
+    if find_in_path("herdr", os).is_some() {
+        found.push(TerminalApp::HerdrTui);
     }
     found
 }
@@ -339,10 +459,13 @@ pub fn open(os: Os, choice: TerminalChoice, profile: &Profile, session: &Session
     if let Some(dir) = &profile.code_config_dir {
         std::fs::create_dir_all(dir)?;
     }
+    if matches!(choice.app, TerminalApp::Herdr | TerminalApp::HerdrTui) && os == Os::Linux {
+        return Err(Error::Unsupported("Opening a terminal window".into()));
+    }
     if choice.app == TerminalApp::Herdr {
-        if os == Os::Linux {
-            return Err(Error::Unsupported("Opening a terminal window".into()));
-        }
+        return open_in_herdr_app(os, profile, session);
+    }
+    if choice.app == TerminalApp::HerdrTui {
         return open_in_herdr(os, profile, session);
     }
     let has_wt = os == Os::Windows && find_in_path("wt", os).is_some();
@@ -687,16 +810,114 @@ mod tests {
     }
 
     #[test]
-    fn open_spec_for_herdr_is_the_create_step() {
+    fn open_spec_for_herdr_tui_is_the_create_step() {
         let spec = open_spec(
             Os::Mac,
-            app(TerminalApp::Herdr),
+            app(TerminalApp::HerdrTui),
             &work(),
             &Session::default(),
             false,
         )
         .unwrap();
         assert_eq!(&spec.args[..2], ["workspace", "create"]);
+    }
+
+    #[test]
+    fn herdr_app_empty_terminal_passes_the_profile_as_env() {
+        let cwd = PathBuf::from("/repos/my app");
+        let session = Session {
+            cwd: Some(&cwd),
+            env: vec![],
+            run: None,
+        };
+        let spec = herdr_app_spec(Os::Mac, &work(), &session, "hc", 42);
+        assert_eq!(spec.program, "hc");
+        assert_eq!(
+            spec.args,
+            [
+                "run",
+                "--bg",
+                "--cwd",
+                "/repos/my app",
+                "--name",
+                "work-42",
+                "--env",
+                "CLAUDE_CONFIG_DIR=/data/it's mine/code",
+                "--env",
+                "SWITCHBOARD_PROFILE=work",
+            ]
+        );
+    }
+
+    #[test]
+    fn herdr_app_runs_claude_through_the_users_shell() {
+        let session = Session {
+            run: Some("claude".into()),
+            ..Default::default()
+        };
+        let spec = herdr_app_spec(Os::Mac, &work(), &session, "hc", 1);
+        let n = spec.args.len();
+        assert_eq!(&spec.args[n - 4..n - 1], ["--", "/bin/sh", "-c"]);
+        assert_eq!(
+            spec.args[n - 1],
+            "exec \"${SHELL:-/bin/zsh}\" -lic 'exec claude'"
+        );
+    }
+
+    #[test]
+    fn herdr_app_default_profile_clears_the_config_dir() {
+        let empty = herdr_app_spec(Os::Mac, &personal(), &Session::default(), "hc", 1);
+        assert!(!empty
+            .args
+            .iter()
+            .any(|a| a.starts_with("CLAUDE_CONFIG_DIR=")));
+        assert_eq!(
+            empty.args.last().unwrap(),
+            "unset CLAUDE_CONFIG_DIR; exec \"${SHELL:-/bin/zsh}\" -l"
+        );
+        let session = Session {
+            run: Some("claude".into()),
+            ..Default::default()
+        };
+        let claude = herdr_app_spec(Os::Mac, &personal(), &session, "hc", 1);
+        assert!(claude
+            .args
+            .last()
+            .unwrap()
+            .starts_with("unset CLAUDE_CONFIG_DIR; exec "));
+    }
+
+    /// Runs the generated command line with a stand-in `hc` that executes
+    /// what it is given, to prove the nested quoting survives two shells.
+    #[cfg(unix)]
+    #[test]
+    fn herdr_app_command_survives_real_shells() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        // Stand-in hc: applies --env, drops the other options, runs the rest.
+        let hc = dir.path().join("hc");
+        std::fs::write(
+            &hc,
+            "#!/bin/sh\nshift 2\nwhile [ $# -gt 0 ]; do case \"$1\" in --env) export \"$2\"; shift 2;; --cwd|--name) shift 2;; --) shift; break;; *) break;; esac; done\nexec \"$@\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&hc, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let line = "printf '%s|%s' \"$CLAUDE_CONFIG_DIR\" \"it's $SWITCHBOARD_PROFILE\"";
+        let session = Session {
+            run: Some(line.into()),
+            ..Default::default()
+        };
+        let spec = herdr_app_spec(Os::Mac, &work(), &session, &hc.to_string_lossy(), 1);
+        let out = std::process::Command::new(&spec.program)
+            .args(&spec.args)
+            .env("SHELL", "/bin/sh")
+            .env("HOME", dir.path())
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "/data/it's mine/code|it's work"
+        );
     }
 
     #[test]

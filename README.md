@@ -55,7 +55,7 @@ Profile folders are stored under:
 
 ### Choosing a terminal
 
-Settings has a terminal picker that lists the terminals found on your computer. On a Mac it looks for iTerm2, Ghostty, WezTerm, kitty and Alacritty next to the built-in Terminal. On Windows: Windows Terminal, PowerShell, WezTerm and Alacritty. Herdr is offered on both when the `herdr` command is installed; it opens a new Herdr workspace for the profile and needs Herdr to be running.
+Settings has a terminal picker that lists the terminals found on your computer. On a Mac it looks for iTerm2, Ghostty, WezTerm, kitty and Alacritty next to the built-in Terminal. On Windows: Windows Terminal, PowerShell, WezTerm and Alacritty. Herdr is offered on both. With the Herdr desktop app it starts a new terminal through `hc` (herdr-core); with Herdr's terminal app it opens a new workspace through the `herdr` command, which needs Herdr to be running.
 
 If yours is not listed, choose **Custom command** and type the command that opens it. Switchboard does not paste anything into your command. It runs it with these environment variables set, so odd folder names cannot break it:
 

@@ -160,8 +160,10 @@ pub enum TerminalApp {
     Wezterm,
     Kitty,
     Alacritty,
-    /// A new Herdr workspace, created through the `herdr` command.
+    /// The Herdr desktop app: a new terminal in herdr-core, through `hc`.
     Herdr,
+    /// Herdr's terminal app: a new workspace, through the `herdr` command.
+    HerdrTui,
     WindowsTerminal,
     Powershell,
     /// The user's own command line, see [`Config::terminal_command`].

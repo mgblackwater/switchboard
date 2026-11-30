@@ -18,6 +18,8 @@ pub struct View {
     pub desktop_app: Option<String>,
     pub desktop_app_is_custom: bool,
     pub tools: Tools,
+    /// Folders the user added for finding tools.
+    pub tool_dirs: Vec<String>,
     pub shim_dir: String,
     pub shim_dir_on_path: bool,
 }
@@ -127,6 +129,11 @@ pub fn build(state: &AppState, config: &Config) -> View {
             devcontainer: env::find_in_path("devcontainer", os).is_some(),
             claude: env::find_in_path("claude", os).is_some(),
         },
+        tool_dirs: config
+            .tool_dirs
+            .iter()
+            .map(|d| d.display().to_string())
+            .collect(),
         shim_dir_on_path: shim::is_on_path(&shim_dir),
         shim_dir: shim_dir.display().to_string(),
     }

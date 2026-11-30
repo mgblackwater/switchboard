@@ -16,7 +16,8 @@ const TERMINAL_NAMES = {
   "wezterm": "WezTerm",
   "kitty": "kitty",
   "alacritty": "Alacritty",
-  "herdr": "Herdr (new workspace)",
+  "herdr": "Herdr app",
+  "herdr-tui": "Herdr in the terminal (new workspace)",
   "windows-terminal": "Windows Terminal",
   "powershell": "PowerShell window",
   "custom": "Custom command…",
@@ -458,9 +459,12 @@ function renderSettings() {
   select.replaceChildren(...values.map((value) => el("option", { value, selected: value === current },
     terminalName(value) + (missing && value === current ? " (not found)" : ""))));
   select.disabled = busy;
-  $("terminal-found").textContent = view.os === "linux" ? "" : (current === "herdr"
-    ? "Opens a new Herdr workspace for the profile. Herdr must be running."
-    : "Showing the terminals found on this computer.");
+  const terminalNote = {
+    "herdr": "Starts a new terminal in Herdr for the profile and brings Herdr forward.",
+    "herdr-tui": "Opens a new Herdr workspace for the profile. Herdr must be running.",
+  };
+  $("terminal-found").textContent = view.os === "linux" ? ""
+    : (terminalNote[current] || "Showing the terminals found on this computer.");
 
   const custom = current === "custom";
   $("terminal-custom").hidden = !custom;
@@ -472,6 +476,11 @@ function renderSettings() {
 
   $("desktop-app").textContent = view.desktop_app || "Not found";
   $("reset-desktop").hidden = !view.desktop_app_is_custom;
+
+  $("tool-dirs").textContent = view.tool_dirs.length === 0
+    ? "Only needed if Switchboard cannot find a tool you have installed, such as devcontainer, claude or hc. Add the folder that holds it."
+    : `Also looking in: ${view.tool_dirs.join(", ")}`;
+  $("add-tool-dir").disabled = busy;
 
   const notInstalled = view.profiles.filter((p) => !p.shim_installed).length + (view.cli_installed ? 0 : 1);
   const pathNote = view.shim_dir_on_path ? "" : ` Add ${view.shim_dir} to your PATH to use them.`;
@@ -542,6 +551,18 @@ $("choose-desktop").addEventListener("click", async () => {
   try {
     const path = await invoke("pick_file");
     if (path) run("set_desktop_app", { path });
+  } catch (error) {
+    notice(String(error), "error", true);
+  }
+});
+$("add-tool-dir").addEventListener("click", async () => {
+  if (busy) return;
+  try {
+    const next = await invoke("add_tool_folder");
+    if (!next) return;
+    view = next;
+    render();
+    notice("Folder added. Switchboard now looks there too.");
   } catch (error) {
     notice(String(error), "error", true);
   }
