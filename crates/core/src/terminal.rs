@@ -416,6 +416,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn script_then_shell_runs_in_a_real_shell() {
         let session = Session {
@@ -424,7 +425,7 @@ mod tests {
         };
         let out = std::process::Command::new("sh")
             .args(["-c", &posix_script_then_shell(&work(), &session)])
-            .env("SHELL", "/bin/true")
+            .env("SHELL", "true")
             .output()
             .unwrap();
         assert!(out.status.success());
@@ -453,6 +454,7 @@ mod tests {
         assert!(env["SWITCHBOARD_SCRIPT"].contains("&& claude; exec"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn custom_command_actually_runs_with_a_hostile_path() {
         // The template echoes the directory; the odd path must arrive intact.
