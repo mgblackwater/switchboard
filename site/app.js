@@ -52,22 +52,13 @@
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.documentElement.classList.add("js");
 
-  // 1. The app window steps through: stopped, building, running.
-  const frames = [...document.querySelectorAll("#shots .frames img")];
-  const steps = [...document.querySelectorAll("#shots .steps span")];
-  let current = 0;
-  let timer = null;
-  const show = (index) => {
-    current = index;
-    frames.forEach((frame, i) => frame.classList.toggle("on", i === index));
-    steps.forEach((step, i) => step.classList.toggle("on", i === index));
-  };
-  const play = () => {
-    clearInterval(timer);
-    if (!calm) timer = setInterval(() => show((current + 1) % frames.length), 3800);
-  };
-  steps.forEach((step, i) => step.addEventListener("click", () => { show(i); play(); }));
-  if (frames.length > 1) play();
+  // 1. The rows of small cards glide sideways. Each row is doubled so the
+  // loop has no visible seam.
+  if (!calm) {
+    for (const track of document.querySelectorAll(".track")) {
+      track.append(...[...track.children].map((node) => node.cloneNode(true)));
+    }
+  }
 
   // 2. Parts of the page fade in as they come into view.
   const targets = document.querySelectorAll("main .split, main section > h2, main .note, main .list li, main .term, main section > p");
@@ -77,7 +68,6 @@
       if (!entry.isIntersecting) continue;
       entry.target.classList.add("in");
       seen.unobserve(entry.target);
-      if (entry.target.id === "term") typeTerminal(entry.target);
     }
   }, { rootMargin: "0px 0px -8% 0px", threshold: 0.1 });
   targets.forEach((node) => {
@@ -86,42 +76,4 @@
     node.classList.add("reveal");
     seen.observe(node);
   });
-
-  // 3. The terminal sample types its commands out, one after another.
-  function typeTerminal(box) {
-    const lines = box.textContent.split("\n");
-    box.style.minHeight = `${box.offsetHeight}px`;
-    box.textContent = "";
-    const cursor = document.createElement("span");
-    cursor.className = "cursor";
-    const span = (cls, text) => {
-      const node = document.createElement("span");
-      if (cls) node.className = cls;
-      node.textContent = text;
-      box.insertBefore(node, cursor);
-      return node;
-    };
-    box.append(cursor);
-    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-    (async () => {
-      await wait(350);
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        const end = i < lines.length - 1 ? "\n" : "";
-        if (line.startsWith("$ ")) {
-          span("p", "$");
-          const typed = span("", " ");
-          for (const letter of line.slice(2)) {
-            typed.textContent += letter;
-            await wait(22 + Math.random() * 38);
-          }
-          typed.textContent += end;
-          await wait(420);
-        } else {
-          span(line.startsWith("#") ? "c" : "", line + end);
-          if (line) await wait(260);
-        }
-      }
-    })();
-  }
 })();

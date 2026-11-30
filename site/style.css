@@ -87,25 +87,27 @@ h3 { font-size: 16px; font-weight: 500; margin: 0 0 6px; }
   margin-right: 8px;
 }
 
-/* The app window. Three pictures of the same window fade into each other. */
-.shots { margin: 64px 0 0; }
-.frames {
-  position: relative;
+.shot {
+  display: block; width: 100%; height: auto;
   border: 1px solid var(--line);
   border-radius: 14px;
-  overflow: hidden;
+  margin: 64px 0 0;
   box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6);
-  background: var(--bg);
 }
-.frames img { display: block; width: 100%; height: auto; }
-.frames img + img { position: absolute; inset: 0; opacity: 0; }
-.frames img.on { opacity: 1; }
-.frames img { transition: opacity 0.7s ease; }
-.steps { display: flex; flex-wrap: wrap; gap: 8px 26px; justify-content: center; margin-top: 20px; font-size: 14px; color: var(--dim); }
-.steps span { display: inline-flex; align-items: center; gap: 8px; transition: color 0.4s; cursor: pointer; }
-.steps span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.steps span.on { color: var(--text); }
-.steps span.on::before { background: #3ec9b0; }
+
+/* Two rows of small cards that glide sideways under the picture. */
+.strips { margin-top: 36px; display: grid; gap: 12px; }
+.strip { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
+.track { display: flex; gap: 12px; width: max-content; }
+.js .track { animation: glide 60s linear infinite; }
+.js .strip.back .track { animation-direction: reverse; animation-duration: 75s; }
+.strips:hover .track { animation-play-state: paused; }
+@keyframes glide { to { transform: translateX(calc(-50% - 6px)); } }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 13.5px; white-space: nowrap; }
+.chip.plain { padding-left: 14px; color: var(--soft); }
+.chip b { color: var(--text); font-weight: 500; }
+.chip i { width: 20px; height: 20px; border-radius: 50%; background: var(--c); color: #0d0e10; font: 600 11px/20px inherit; font-style: normal; text-align: center; }
+.chip code { border: 0; background: none; padding: 0; }
 
 /* ---- movement ---- */
 
@@ -116,6 +118,7 @@ h3 { font-size: 16px; font-weight: 500; margin: 0 0 6px; }
 .hero > :nth-child(3) { animation-delay: 0.16s; }
 .hero > :nth-child(4) { animation-delay: 0.22s; }
 .hero > :nth-child(5) { animation-delay: 0.32s; }
+.hero > :nth-child(6) { animation-delay: 0.4s; }
 
 /* Lower parts fade in as they scroll into view. Only when scripts run. */
 .js .reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--d, 0s); }
@@ -124,13 +127,9 @@ h3 { font-size: 16px; font-weight: 500; margin: 0 0 6px; }
 .note { transition: border-color 0.25s; }
 .note:hover { border-top-color: #4a4d55; }
 
-.cursor { display: inline-block; width: 0.55em; height: 1.05em; vertical-align: -0.18em; background: var(--soft); animation: blink 1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-
 @media (prefers-reduced-motion: reduce) {
-  .hero > *, .cursor { animation: none; }
+  .hero > *, .js .track { animation: none; }
   .js .reveal { opacity: 1; transform: none; transition: none; }
-  .frames img { transition: none; }
 }
 
 /* ---- sections ---- */
