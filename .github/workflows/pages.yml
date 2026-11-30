@@ -1,0 +1,37 @@
+name: Website
+
+# Publishes the site/ folder to GitHub Pages.
+# One-time setup: repository Settings > Pages > Source: "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      # The page reads its repository name from this placeholder, so the
+      # site keeps working if the repository is renamed or forked.
+      - name: Fill in the repository name
+        run: sed -i "s#__REPO__#${GITHUB_REPOSITORY}#g" site/index.html site/app.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

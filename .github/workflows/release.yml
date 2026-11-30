@@ -1,0 +1,61 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 builds the installers and attaches them to a
+# draft GitHub release. Nothing is public until the draft is published by hand.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS (Apple Silicon)
+            platform: macos-latest
+            args: --target aarch64-apple-darwin
+          - label: macOS (Intel)
+            platform: macos-latest
+            args: --target x86_64-apple-darwin
+          - label: Windows
+            platform: windows-latest
+            args: ''
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+
+      - run: cargo test -p switchboard-core
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Switchboard v__VERSION__ (early preview)
+          releaseBody: |
+            Early preview. Installers are not code-signed, so macOS and Windows will warn the first time you open the app. The download page explains how to get past the warning.
+
+            - Mac with Apple Silicon (M1 or newer): the file ending in `aarch64.dmg`
+            - Mac with Intel: the file ending in `x64.dmg`
+            - Windows: the file ending in `x64-setup.exe`
+          releaseDraft: true
+          prerelease: true
+          args: ${{ matrix.args }}

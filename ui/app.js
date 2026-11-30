@@ -4,7 +4,8 @@
 const tauri = window.__TAURI__;
 const invoke = tauri ? tauri.core.invoke : () => Promise.reject("Not running inside the app");
 
-const COLORS = ["#d97757", "#5ea8ff", "#3fa67a", "#b07cd8", "#e2a03f", "#7a8594"];
+// Terminal green first, then the accent hues of GitHub's dimmed theme.
+const COLORS = ["#2bff76", "#539bf5", "#b083f0", "#daaa3f", "#f47067", "#768390"];
 
 const TERMINALS = {
   mac: [["default", "Terminal"], ["iterm", "iTerm2"]],

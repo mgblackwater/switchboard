@@ -10,6 +10,25 @@ You create one **profile** per account. Each profile keeps its own logins, and y
 
 The app sits in the menu bar (Mac) or system tray (Windows), so opening "the work one" is two clicks.
 
+> Switchboard is an independent project. It is not made, endorsed or supported by Anthropic. Claude is a trademark of Anthropic.
+
+## Install
+
+Download the installer for your computer from the [Releases](../../releases) page:
+
+| Your computer | File to download |
+|---|---|
+| Mac with Apple Silicon (M1 or newer) | ends in `aarch64.dmg` |
+| Mac with Intel | ends in `x64.dmg` |
+| Windows 10 or 11 | ends in `x64-setup.exe` |
+
+The installers are not code-signed, so your computer will warn you the first time.
+
+- **Mac:** open the app once, then go to System Settings > Privacy & Security, scroll down, and choose **Open Anyway**.
+- **Windows:** in the "Windows protected your PC" box, choose **More info**, then **Run anyway**.
+
+This is an early preview. Please open an issue for anything that breaks.
+
 ## Why this exists
 
 Claude Desktop holds one login at a time. Claude Code keeps its login in one folder. If you have two accounts you end up signing out and back in, or you paste work material into your personal account by accident. The pieces to keep them apart already exist, but each one is a different trick you have to remember. Switchboard puts the tricks behind one screen.
@@ -83,7 +102,7 @@ This first version was built and tested on Linux, which is not one of the target
 | Windows detection of the Claude Desktop install location | **Best guess.** Use Settings > Choose if it is not found |
 | Tray menu | Compiles; **not seen on a real Mac or Windows tray** |
 
-The CI workflow runs the core tests on Mac, Windows and Linux and builds installers for Mac and Windows, so the first push will show whether the app compiles on both.
+The CI workflow runs the core tests on Mac, Windows and Linux and compiles the app on Mac and Windows, so the first push will show whether it builds on both.
 
 ## Build and run
 
@@ -96,7 +115,18 @@ npm run build    # build an installer into target/release/bundle
 cargo test -p switchboard-core
 ```
 
-Builds are not code-signed. On a Mac, right-click the app and choose Open the first time.
+## Releasing
+
+Installers are built by GitHub Actions, not on your own machine.
+
+1. Set the same version number in `Cargo.toml` (under `[workspace.package]`), `src-tauri/tauri.conf.json` and `package.json`.
+2. Commit, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+3. The **Release** workflow builds the Mac (Apple Silicon and Intel) and Windows installers and attaches them to a **draft** release.
+4. Download the installers from the draft, try them on a real machine, then press **Publish release**. Nothing is public before that step.
+
+The website in `site/` is published to GitHub Pages by the **Website** workflow whenever `site/` changes on `main`. This needs a one-time setting: repository Settings > Pages > Source: **GitHub Actions**. The download buttons find the newest published release on their own.
+
+Proper code signing would remove the first-run warnings. It needs an Apple Developer ID and a Windows code-signing certificate, both paid; the Tauri docs on signing describe how to add them to the Release workflow.
 
 ## Layout
 
@@ -111,6 +141,7 @@ crates/core     All the logic, with no GUI dependency. Start reading here.
   templates/      Firewall script and default allowlist
 src-tauri       The app: commands, tray menu, window state
 ui              The window: plain HTML, CSS and JavaScript, no build step
+site            The download website, published to GitHub Pages
 ```
 
 Functions that build a command take the target operating system as a parameter and return a description of the command. That is why the Mac and Windows behaviour can be tested on any machine.
