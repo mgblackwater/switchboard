@@ -34,7 +34,18 @@
     </div>
     <p class="fine"><span class="tag">Early version</span><span id="version">Free.</span> <a href="https://github.com/__REPO__">See the code on GitHub</a>. If something breaks, please <a href="https://github.com/__REPO__/issues">tell us</a>.</p>
 
-    <img class="shot" src="screenshot.png" width="940" height="700" alt="The Switchboard window. It shows two profiles, Personal and Work. Each one has buttons to open Claude Desktop, a terminal, and Claude Code. Below them are two project folders with dev container controls.">
+    <figure class="shots" id="shots">
+      <div class="frames">
+        <img class="on" src="shot-1.png" width="940" height="770" alt="The Switchboard window. Two profiles, Work and Personal, each with buttons for Claude Code, Claude Desktop and an empty terminal. Below them are two project folders with dev container controls. Each folder is tagged with a profile.">
+        <img src="shot-2.png" width="940" height="770" alt="" loading="lazy">
+        <img src="shot-3.png" width="940" height="770" alt="" loading="lazy">
+      </div>
+      <figcaption class="steps" aria-hidden="true">
+        <span class="on">Press Start on a project</span>
+        <span>The container builds in the background</span>
+        <span>Open Claude Code inside it</span>
+      </figcaption>
+    </figure>
   </header>
 
   <main class="wrap">
@@ -68,7 +79,7 @@
         </div>
         <div class="note">
           <h3>A dev container</h3>
-          <p>Claude Code running inside Docker. It only sees the project folder. Each profile gets its own sign-in.</p>
+          <p>Claude Code running inside Docker. It only sees the project folder. Each project keeps its own sign-in.</p>
         </div>
       </div>
       <p class="after">Switchboard sits in the menu bar on a Mac, or the system tray on Windows. Click it, pick a profile, and choose what to open.</p>
@@ -79,7 +90,7 @@
         <h2>Works from <span>the terminal too.</span></h2>
         <p>Prefer typing? Install the commands from Settings, and use Switchboard without opening the window.</p>
       </div>
-<div class="term" role="img" aria-label="Example commands: switchboard list, switchboard run work then claude, switchboard term personal, switchboard up api-service"><span class="c"># see your profiles and projects</span>
+<div class="term" id="term" role="img" aria-label="Example commands: switchboard list, switchboard run work then claude, switchboard term personal, switchboard up api-service"><span class="c"># see your profiles and projects</span>
 <span class="p">$</span> switchboard list
 
 <span class="c"># run Claude Code as the work profile, in this terminal</span>
@@ -97,7 +108,7 @@
       <div class="notes">
         <div class="note">
           <h3>Pick your terminal</h3>
-          <p>Terminal, iTerm2, Ghostty, WezTerm, kitty, Alacritty, Windows Terminal or PowerShell.</p>
+          <p>Terminal, iTerm2, Ghostty, WezTerm, kitty, Alacritty, Herdr, Windows Terminal or PowerShell.</p>
         </div>
         <div class="note">
           <h3>Or bring your own</h3>
