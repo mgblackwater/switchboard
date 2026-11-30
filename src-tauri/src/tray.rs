@@ -65,12 +65,9 @@ pub fn refresh(app: &AppHandle, view: &View) {
         profiles.push(Entry {
             label: format!("{mark}{}", p.name),
             items: vec![
-                (format!("desktop:{}", p.id), "Open Claude Desktop"),
-                (format!("term:{}", p.id), "Open terminal"),
-                (
-                    format!("claude:{}", p.id),
-                    "Open terminal and start Claude Code",
-                ),
+                (format!("claude:{}", p.id), "Claude Code"),
+                (format!("desktop:{}", p.id), "Claude Desktop"),
+                (format!("term:{}", p.id), "Empty terminal"),
             ],
         });
     }

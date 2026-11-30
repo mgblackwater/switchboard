@@ -233,3 +233,5 @@ dialog .field > span, dialog legend { display: block; color: var(--muted); font-
 .setup-note span { flex: 1; min-width: 220px; }
 #help-body p.after-cmd { margin-top: 10px; }
 #help-body > button { margin-bottom: 4px; }
+/* The plain-terminal button is secondary, but still has to be easy to read. */
+.card .buttons button.quiet { color: var(--muted); }

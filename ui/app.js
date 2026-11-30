@@ -365,12 +365,12 @@ function renderProfiles() {
       el("p", { class: "hint" }, "In any terminal: ", el("code", {}, p.shim_command),
         p.shim_installed ? "" : " (install commands in Settings)"),
       el("div", { class: "buttons" },
-        button("Desktop", () => run("launch_desktop", { id: p.id }, { done: `Opening Claude Desktop for ${p.name}.` }),
+        button("Claude Code", () => run("open_terminal", { id: p.id, runClaude: true }),
+          { cls: "primary", disabled: !view.tools.claude, title: "Open a terminal and start Claude Code in it as this profile" }),
+        button("Claude Desktop", () => run("launch_desktop", { id: p.id }, { done: `Opening Claude Desktop for ${p.name}.` }),
           { disabled: !view.desktop_app, title: "Open the Claude Desktop app signed in to this profile" }),
-        button("Terminal", () => run("open_terminal", { id: p.id, runClaude: false }),
-          { title: "Open an empty terminal set to this profile. You type the commands." }),
-        button("Start Claude Code", () => run("open_terminal", { id: p.id, runClaude: true }),
-          { disabled: !view.tools.claude, title: "Open a terminal and start Claude Code in it straight away" })));
+        button("Empty terminal", () => run("open_terminal", { id: p.id, runClaude: false }),
+          { cls: "quiet", title: "Open a terminal set to this profile, without starting anything. For git, scripts or your own claude commands." })));
     return card;
   }));
 }
