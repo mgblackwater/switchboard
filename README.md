@@ -170,7 +170,22 @@ Installers are built by GitHub Actions, not on your own machine.
 
 The website in `site/` is published to GitHub Pages by the **Website** workflow whenever `site/` changes on `main`. This needs a one-time setting: repository Settings > Pages > Source: **GitHub Actions**. The download buttons find the newest published release on their own.
 
-Proper code signing would remove the first-run warnings. It needs an Apple Developer ID and a Windows code-signing certificate, both paid; the Tauri docs on signing describe how to add them to the Release workflow.
+### Signing the Mac app
+
+The Release workflow signs and notarizes the Mac app when these repository secrets exist (Settings > Secrets and variables > Actions). Without them it builds an unsigned app.
+
+| Secret | Value |
+|---|---|
+| `APPLE_CERTIFICATE` | A **Developer ID Application** certificate exported as `.p12`, base64-encoded: `openssl base64 -A -in cert.p12` |
+| `APPLE_CERTIFICATE_PASSWORD` | The password set when exporting the `.p12` |
+| `APPLE_ID` | Apple account email, for notarization |
+| `APPLE_PASSWORD` | An app-specific password for that account |
+| `APPLE_TEAM_ID` | The Team ID from the Apple developer membership page |
+| `APPLE_SIGNING_IDENTITY` | Optional. The certificate's name, if it cannot be read automatically |
+
+An App Store distribution certificate does not work here. It must be the Developer ID Application type.
+
+The Windows installer is not signed. The planned route is the SignPath Foundation programme for open-source projects.
 
 ## Layout
 

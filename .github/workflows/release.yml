@@ -44,6 +44,68 @@ jobs:
 
       - run: npm ci
 
+      # Mac signing is switched on by adding repository secrets; see the
+      # "Releasing" section of the README. Without them the build is unsigned.
+      - name: Set up Mac signing (only when the secrets exist)
+        if: runner.os == 'macOS'
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          NOTARY_ID: ${{ secrets.APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          NOTARY_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$CERT" ]; then
+            echo "::notice::No APPLE_CERTIFICATE secret. Building an unsigned app."
+            exit 0
+          fi
+          if [ -z "$CERT_PASSWORD" ]; then
+            echo "::error::APPLE_CERTIFICATE is set but APPLE_CERTIFICATE_PASSWORD is missing."
+            exit 1
+          fi
+          # The signing identity is the certificate's name. Read it from the
+          # certificate unless it was given as a secret.
+          if [ -z "$IDENTITY" ]; then
+            p12="$RUNNER_TEMP/cert.p12"
+            printf '%s' "$CERT" | base64 --decode > "$p12"
+            read_name() {
+              "$@" pkcs12 -in "$p12" -passin env:CERT_PASSWORD -nokeys -clcerts 2>/dev/null \
+                | "$1" x509 -noout -subject -nameopt multiline 2>/dev/null \
+                | sed -n 's/^ *commonName *= *//p' | head -n 1
+            }
+            IDENTITY="$(read_name /usr/bin/openssl)"
+            [ -n "$IDENTITY" ] || IDENTITY="$(read_name openssl -legacy)"
+            rm -f "$p12"
+          fi
+          if [ -z "$IDENTITY" ]; then
+            echo "::error::Could not read the certificate. Check the password, or add an APPLE_SIGNING_IDENTITY secret such as 'Developer ID Application: Your Name (TEAMID)'."
+            exit 1
+          fi
+          case "$IDENTITY" in
+            "Developer ID Application:"*) ;;
+            *) echo "::warning::The certificate is '$IDENTITY'. Apps shared outside the App Store need a 'Developer ID Application' certificate." ;;
+          esac
+          {
+            echo "APPLE_CERTIFICATE<<SWITCHBOARD_EOF"
+            printf '%s\n' "$CERT"
+            echo "SWITCHBOARD_EOF"
+            echo "APPLE_CERTIFICATE_PASSWORD=$CERT_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$IDENTITY"
+          } >> "$GITHUB_ENV"
+          # Notarization needs all three values. With any missing, the app is
+          # signed but macOS will still warn on first open.
+          if [ -n "$NOTARY_ID" ] && [ -n "$NOTARY_PASSWORD" ] && [ -n "$NOTARY_TEAM" ]; then
+            {
+              echo "APPLE_ID=$NOTARY_ID"
+              echo "APPLE_PASSWORD=$NOTARY_PASSWORD"
+              echo "APPLE_TEAM_ID=$NOTARY_TEAM"
+            } >> "$GITHUB_ENV"
+            echo "::notice::Signing and notarizing as $IDENTITY."
+          else
+            echo "::warning::Signing as $IDENTITY, but not notarizing: add APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID."
+          fi
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
