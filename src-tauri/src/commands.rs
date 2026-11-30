@@ -322,7 +322,11 @@ pub fn do_container_up(app: &AppHandle, id: &str, rebuild: bool) -> CmdResult<()
     let config = snapshot(app);
     let project = config.project(id).map_err(text)?;
     let profile = config.profile(&project.profile_id).map_err(text)?;
-    devcontainer::up(state(app).os, project, profile, rebuild).map_err(text)
+    let log = state(app)
+        .root
+        .join("logs")
+        .join(format!("container-{}.log", project.id));
+    devcontainer::up(state(app).os, project, profile, rebuild, Some(&log)).map_err(text)
 }
 
 #[tauri::command(async)]

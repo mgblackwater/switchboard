@@ -80,6 +80,21 @@ impl CommandSpec {
             .map_err(|e| self.spawn_error(e))
     }
 
+    /// Runs to completion and returns (succeeded, stdout, stderr) without
+    /// judging the result, for callers that need both streams.
+    pub fn run_captured(&self) -> Result<(bool, String, String)> {
+        let out: Output = self
+            .command()
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| self.spawn_error(e))?;
+        Ok((
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
+    }
+
     /// Runs to completion and returns stdout, or an error carrying stderr.
     pub fn run(&self) -> Result<String> {
         let out: Output = self

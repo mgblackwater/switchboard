@@ -118,23 +118,92 @@ pub fn list() -> Result<Vec<Container>> {
     Ok(parse_list(&list_spec().run()?))
 }
 
-pub fn up(os: Os, project: &Project, profile: &Profile, rebuild: bool) -> Result<()> {
+/// Picks the useful part out of a failed `devcontainer up`.
+///
+/// The tool prints a long JavaScript stack trace last, which hides the
+/// actual cause. On failure it also prints one JSON line to stdout with a
+/// `message` and `description`; that, plus the last real log lines, is what
+/// a person needs to see.
+pub fn summarize_failure(stdout: &str, stderr: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let json = stdout
+        .lines()
+        .rev()
+        .find_map(|l| serde_json::from_str::<serde_json::Value>(l.trim()).ok());
+    if let Some(json) = json {
+        for key in ["message", "description"] {
+            if let Some(text) = json[key].as_str().map(str::trim).filter(|t| !t.is_empty()) {
+                if !parts.iter().any(|p| p == text) {
+                    parts.push(text.to_string());
+                }
+            }
+        }
+    }
+    let is_noise = |line: &str| {
+        let t = line.trim_start();
+        t.is_empty()
+            || t.starts_with("at ")
+            || t.starts_with("{\"outcome\"")
+            || t.starts_with("node:internal")
+    };
+    let lines: Vec<&str> = stderr.lines().filter(|l| !is_noise(l)).collect();
+    let tail: Vec<&str> = lines.iter().rev().take(15).rev().copied().collect();
+    if !tail.is_empty() {
+        parts.push(tail.join("\n"));
+    }
+    if parts.is_empty() {
+        parts.push("The devcontainer tool stopped without saying why.".into());
+    }
+    parts.join("\n\n")
+}
+
+/// Starts the container. When `log` is given, the tool's complete output is
+/// saved there, so a failure can be read in full.
+pub fn up(
+    os: Os,
+    project: &Project,
+    profile: &Profile,
+    rebuild: bool,
+    log: Option<&Path>,
+) -> Result<()> {
     if !has_config(&project.path) {
         return Err(Error::Invalid(format!(
             "{} has no .devcontainer/devcontainer.json. Generate one first.",
             project.path.display()
         )));
     }
-    up_spec(os, project, profile, rebuild)
-        .run()
-        .map(|_| ())
-        .map_err(|e| match e {
-            Error::MissingTool { tool, .. } => Error::MissingTool {
-                tool,
-                hint: "Install it with: npm install -g @devcontainers/cli".into(),
-            },
-            other => other,
-        })
+    let spec = up_spec(os, project, profile, rebuild);
+    let (ok, stdout, stderr) = spec.run_captured().map_err(|e| match e {
+        Error::MissingTool { tool, .. } => Error::MissingTool {
+            tool,
+            hint: "Install it with: npm install -g @devcontainers/cli".into(),
+        },
+        other => other,
+    })?;
+    let mut saved = None;
+    if let Some(log) = log {
+        if let Some(dir) = log.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let text = format!(
+            "$ {}\n\n--- output ---\n{stderr}\n--- result ---\n{stdout}\n",
+            spec.display()
+        );
+        if std::fs::write(log, text).is_ok() {
+            saved = Some(log);
+        }
+    }
+    if ok {
+        return Ok(());
+    }
+    let mut detail = summarize_failure(&stdout, &stderr);
+    if let Some(log) = saved {
+        detail.push_str(&format!("\n\nFull log: {}", log.display()));
+    }
+    Err(Error::Invalid(format!(
+        "The container for {} did not start.\n\n{detail}",
+        project.name
+    )))
 }
 
 pub fn stop(os: Os, project: &Project) -> Result<()> {
@@ -277,6 +346,26 @@ mod tests {
         assert_eq!(
             exec_command_line(Os::Windows, &project(r"C:\repos\o'b"), "bash"),
             r"devcontainer exec --workspace-folder 'C:\repos\o''b' bash"
+        );
+    }
+
+    #[test]
+    fn failure_summary_shows_the_cause_not_the_stack_trace() {
+        let stdout = r#"{"outcome":"error","message":"Command failed: docker buildx build","description":"An error occurred building the image."}"#;
+        let stderr = "[1 ms] @devcontainers/cli 0.91.0\n#8 ERROR: process \"/bin/sh -c apt-get update\" did not complete successfully: exit code: 100\nError: Command failed: docker buildx build\n    at Lp (/opt/x/devContainersSpecCLI.js:473:1910)\n    at async OL (/opt/x/devContainersSpecCLI.js:473:608)\n";
+        let summary = summarize_failure(stdout, stderr);
+        assert!(summary.starts_with(
+            "Command failed: docker buildx build\n\nAn error occurred building the image."
+        ));
+        assert!(summary.contains("did not complete successfully: exit code: 100"));
+        assert!(!summary.contains("devContainersSpecCLI.js"));
+    }
+
+    #[test]
+    fn failure_summary_copes_with_no_output() {
+        assert!(summarize_failure("", "").contains("without saying why"));
+        assert!(
+            summarize_failure("not json", "    at x (y.js:1:1)\n").contains("without saying why")
         );
     }
 }

@@ -78,6 +78,8 @@ fn well_known_dirs(home: Option<&Path>) -> Vec<String> {
     if let Some(home) = home {
         for rel in [
             ".local/bin",
+            ".cargo/bin",
+            ".herdr/bin",
             ".npm-global/bin",
             ".volta/bin",
             ".bun/bin",
