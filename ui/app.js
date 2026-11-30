@@ -1,0 +1,360 @@
+"use strict";
+
+// The Rust side exposes its commands through this global (withGlobalTauri).
+const tauri = window.__TAURI__;
+const invoke = tauri ? tauri.core.invoke : () => Promise.reject("Not running inside the app");
+
+const COLORS = ["#d97757", "#5ea8ff", "#3fa67a", "#b07cd8", "#e2a03f", "#7a8594"];
+
+const TERMINALS = {
+  mac: [["default", "Terminal"], ["iterm", "iTerm2"]],
+  windows: [["default", "Windows Terminal if installed, else PowerShell"], ["windows-terminal", "Windows Terminal"], ["powershell", "PowerShell window"]],
+  linux: [["default", "Not supported on Linux"]],
+};
+
+const STATUS = {
+  "running": ["Running", "on"],
+  "stopped": ["Stopped", ""],
+  "not-created": ["Not started yet", ""],
+  "no-config": ["No dev container files", "warn"],
+  "unknown": ["Docker is not running", "warn"],
+};
+
+let view = null;
+let busy = false;
+
+const $ = (id) => document.getElementById(id);
+
+/** Small DOM builder. Text always goes in as text, never as HTML. */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "class") node.className = value;
+    else if (key === "on") for (const [evt, fn] of Object.entries(value)) node.addEventListener(evt, fn);
+    else if (value === true) node.setAttribute(key, "");
+    else if (value !== false && value != null) node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child == null || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function button(label, onClick, { cls = "", disabled = false, title = null } = {}) {
+  return el("button", { class: cls, disabled: disabled || busy, title, type: "button", on: { click: onClick } }, label);
+}
+
+// ------------------------------------------------------------------ notices
+
+let noticeTimer = null;
+
+function notice(message, kind = "info", sticky = false) {
+  const box = $("notice");
+  clearTimeout(noticeTimer);
+  box.textContent = message;
+  box.className = `notice ${kind}`;
+  box.hidden = false;
+  if (!sticky) noticeTimer = setTimeout(() => { box.hidden = true; }, 6000);
+}
+
+function clearNotice() {
+  clearTimeout(noticeTimer);
+  $("notice").hidden = true;
+}
+
+/**
+ * Runs a command. Commands that change something return the new view.
+ * `wait` is shown while slow work (such as a container build) runs.
+ */
+async function run(command, args = {}, { wait = null, done = null } = {}) {
+  if (busy) return false;
+  busy = true;
+  if (wait) notice(wait, "busy", true);
+  render();
+  try {
+    const result = await invoke(command, args);
+    if (result && result.profiles) view = result;
+    if (done) notice(done);
+    else if (wait) clearNotice();
+    return true;
+  } catch (error) {
+    notice(String(error), "error", true);
+    return false;
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+async function reload(silent = false) {
+  if (busy) return;
+  try {
+    const next = await invoke("get_view");
+    // Skip the redraw when nothing changed, so an open menu or a focused
+    // control is not reset by the background refresh.
+    if (JSON.stringify(next) !== JSON.stringify(view)) {
+      view = next;
+      render();
+    }
+  } catch (error) {
+    if (!silent) notice(String(error), "error", true);
+  }
+}
+
+// ----------------------------------------------------------------- dialogs
+
+function confirmDialog(title, text, okLabel) {
+  return new Promise((resolve) => {
+    const dialog = $("confirm-dialog");
+    $("confirm-title").textContent = title;
+    $("confirm-text").textContent = text;
+    $("confirm-ok").textContent = okLabel;
+    // Submitting the form closes the dialog with the button's value ("ok");
+    // Cancel and Escape leave it empty.
+    dialog.returnValue = "";
+    dialog.onclose = () => resolve(dialog.returnValue === "ok");
+    dialog.showModal();
+  });
+}
+
+function openProfileDialog(existing = null) {
+  const dialog = $("profile-dialog");
+  $("profile-title").textContent = existing ? "Edit profile" : "Add profile";
+  $("profile-name").value = existing ? existing.name : "";
+  $("profile-kind").hidden = Boolean(existing);
+
+  const usedExisting = view.profiles.some((p) => !p.isolated);
+  const existingRadio = dialog.querySelector('input[value="existing"]');
+  existingRadio.disabled = usedExisting;
+  // First profile: the logins already on the machine is the natural start.
+  dialog.querySelector(`input[value="${!existing && view.profiles.length === 0 ? "existing" : "isolated"}"]`).checked = true;
+
+  const taken = view.profiles.map((p) => p.color);
+  const preferred = existing ? existing.color : COLORS.find((c) => !taken.includes(c)) || COLORS[0];
+  $("profile-colors").replaceChildren(...COLORS.map((color) => {
+    const swatch = el("span");
+    swatch.style.setProperty("--swatch", color);
+    return el("label", { title: color },
+      el("input", { type: "radio", name: "color", value: color, checked: color === preferred }), swatch);
+  }));
+
+  $("profile-form").onsubmit = (event) => {
+    event.preventDefault();
+    const name = $("profile-name").value.trim();
+    const color = dialog.querySelector('input[name="color"]:checked')?.value || COLORS[0];
+    if (!name) return;
+    dialog.close();
+    if (existing) run("update_profile", { id: existing.id, name, color });
+    else run("add_profile", { name, color, useExisting: dialog.querySelector('input[name="kind"]:checked').value === "existing" });
+  };
+  dialog.showModal();
+  $("profile-name").focus();
+}
+
+function openTemplateDialog(project) {
+  const dialog = $("template-dialog");
+  const hasFiles = project.status !== "no-config";
+  $("template-path").textContent = project.path;
+  $("tpl-overwrite-row").hidden = !hasFiles;
+  $("tpl-overwrite").checked = false;
+  $("tpl-domains").value = "";
+  $("template-form").onsubmit = (event) => {
+    event.preventDefault();
+    if (hasFiles && !$("tpl-overwrite").checked) {
+      notice("Tick “Replace existing files” to overwrite this folder's dev container files.", "error");
+      return;
+    }
+    dialog.close();
+    run("scaffold_devcontainer", {
+      id: project.id,
+      request: {
+        firewall: $("tpl-firewall").checked,
+        disableBypass: $("tpl-bypass").checked,
+        extraDomains: $("tpl-domains").value.split(/\s+/).filter(Boolean),
+        overwrite: hasFiles,
+      },
+    }, { done: "Dev container files written. Start the container to build it." });
+  };
+  dialog.showModal();
+}
+
+// ------------------------------------------------------------------ render
+
+function renderTools() {
+  const t = view.tools;
+  const chip = (ok, good, bad) => el("span", { class: `chip ${ok ? "ok" : "missing"}` }, ok ? good : bad);
+  $("tools").replaceChildren(
+    chip(Boolean(view.desktop_app), "Claude Desktop found", "Claude Desktop not found"),
+    chip(t.claude, "Claude Code found", "Claude Code not on PATH"),
+    chip(t.docker && t.docker_running, "Docker running", t.docker ? "Docker not running" : "Docker not installed"),
+    chip(t.devcontainer, "devcontainer CLI found", "devcontainer CLI missing"),
+  );
+}
+
+function renderProfiles() {
+  const box = $("profiles");
+  if (view.profiles.length === 0) {
+    box.replaceChildren(el("div", { class: "empty" },
+      el("p", {}, "Start by adding a profile for the account you already use on this computer, then add a second one for the other account."),
+      button("Add profile", () => openProfileDialog(), { cls: "primary" })));
+    return;
+  }
+  box.replaceChildren(...view.profiles.map((p) => {
+    const card = el("div", { class: "card" });
+    card.style.setProperty("--profile", p.color);
+    card.append(
+      el("div", { class: "card-head" },
+        el("strong", { title: p.name }, p.name),
+        p.desktop_running ? el("span", { class: "badge on" }, "Desktop open") : null,
+        el("span", { class: "badge" }, p.isolated ? "Separate logins" : "This computer's logins"),
+        button("Edit", () => openProfileDialog(p), { cls: "quiet" }),
+        button("Remove", async () => {
+          const where = p.isolated ? ` Its login data stays on disk in ${p.desktop_dir || p.code_dir}; delete that folder yourself to sign the account out.` : "";
+          if (await confirmDialog(`Remove “${p.name}”?`, `This removes the profile from Switchboard.${where}`, "Remove")) {
+            run("remove_profile", { id: p.id });
+          }
+        }, { cls: "quiet" })),
+      el("p", { class: "hint" }, "In any terminal: ", el("code", {}, p.shim_command),
+        p.shim_installed ? "" : " (install commands in Settings)"),
+      el("div", { class: "buttons" },
+        button("Desktop", () => run("launch_desktop", { id: p.id }, { done: `Opening Claude Desktop for ${p.name}.` }),
+          { disabled: !view.desktop_app }),
+        button("Terminal", () => run("open_terminal", { id: p.id, runClaude: false })),
+        button("Claude Code", () => run("open_terminal", { id: p.id, runClaude: true }), { disabled: !view.tools.claude })));
+    return card;
+  }));
+}
+
+function renderProjects() {
+  const box = $("projects");
+  $("add-project").disabled = busy || view.profiles.length === 0;
+  if (view.projects.length === 0) {
+    box.replaceChildren(el("div", { class: "empty" },
+      el("p", {}, view.profiles.length === 0
+        ? "Add a profile first. Then add a project folder to run Claude Code for that account inside a container."
+        : "Add a project folder to run Claude Code inside a container, with the login kept in a volume that belongs to one profile.")));
+    return;
+  }
+  const canRun = view.tools.devcontainer && view.tools.docker && view.tools.docker_running;
+  box.replaceChildren(...view.projects.map((p) => {
+    const profile = view.profiles.find((x) => x.id === p.profile_id);
+    const [label, tone] = STATUS[p.status] || [p.status, ""];
+    const row = el("div", { class: "row" });
+    if (profile) row.style.setProperty("--profile", profile.color);
+
+    const select = el("select", { "aria-label": `Profile for ${p.name}`, disabled: busy, on: {
+      change: async (event) => {
+        const ok = await run("set_project_profile", { id: p.id, profileId: event.target.value });
+        if (ok && (p.status === "running" || p.status === "stopped")) {
+          notice("Profile changed. Rebuild the container so it switches to the new profile's login volume.", "info", true);
+        }
+      },
+    } }, view.profiles.map((x) => el("option", { value: x.id, selected: x.id === p.profile_id }, x.name)));
+
+    const actions = [];
+    const up = (rebuild) => run("container_up", { id: p.id, rebuild },
+      { wait: `${rebuild ? "Rebuilding" : "Starting"} ${p.name}. The first build downloads images and can take several minutes.`, done: `${p.name} is running.` });
+    if (p.status === "no-config") {
+      actions.push(button("Generate dev container", () => openTemplateDialog(p), { cls: "primary" }));
+    } else {
+      if (p.status === "running") {
+        actions.push(button("Claude Code", () => run("container_shell", { id: p.id, target: "claude" }), { cls: "primary" }));
+        actions.push(button("Shell", () => run("container_shell", { id: p.id, target: "bash" })));
+        actions.push(button("Stop", () => run("container_stop", { id: p.id }, { wait: `Stopping ${p.name}.` })));
+      } else {
+        actions.push(button("Start", () => up(false), { cls: "primary", disabled: !canRun,
+          title: canRun ? null : "Needs Docker running and the devcontainer CLI" }));
+      }
+      actions.push(button("Rebuild", () => up(true), { disabled: !canRun }));
+      actions.push(button("Regenerate files", () => openTemplateDialog(p), { cls: "quiet" }));
+    }
+    actions.push(el("span", { class: "spacer" }));
+    actions.push(button("Remove", async () => {
+      if (await confirmDialog(`Remove “${p.name}” from the list?`, "The folder, its files and any container are left as they are.", "Remove")) {
+        run("remove_project", { id: p.id });
+      }
+    }, { cls: "quiet" }));
+
+    row.append(
+      el("div", { class: "row-head" }, el("strong", {}, p.name), el("span", { class: `badge ${tone}` }, label), el("span", { class: "spacer" }), select),
+      el("span", { class: "path" }, p.path),
+      el("div", { class: "buttons" }, actions));
+    return row;
+  }));
+}
+
+function renderSettings() {
+  const select = $("terminal");
+  const options = TERMINALS[view.os] || TERMINALS.linux;
+  select.replaceChildren(...options.map(([value, label]) => el("option", { value, selected: value === view.terminal }, label)));
+  select.disabled = busy;
+
+  $("desktop-app").textContent = view.desktop_app || "Not found";
+  $("reset-desktop").hidden = !view.desktop_app_is_custom;
+
+  const missing = view.profiles.filter((p) => !p.shim_installed).length;
+  const pathNote = view.shim_dir_on_path ? "" : ` Add ${view.shim_dir} to your PATH to use them.`;
+  $("shim-text").textContent = view.profiles.length === 0
+    ? "Adds one command per profile, such as claude-work, that works in any terminal or editor."
+    : (missing === 0
+      ? `Installed in ${view.shim_dir}.${pathNote}`
+      : `Adds one command per profile to ${view.shim_dir} so each account works in any terminal or editor.${pathNote}`);
+  $("install-shims").disabled = busy || view.profiles.length === 0;
+  $("install-shims").textContent = missing === 0 && view.profiles.length > 0 ? "Reinstall commands" : "Install commands";
+}
+
+function render() {
+  $("add-profile").disabled = busy;
+  if (!view) return;
+  renderTools();
+  renderProfiles();
+  renderProjects();
+  renderSettings();
+}
+
+// -------------------------------------------------------------------- wire
+
+$("add-profile").addEventListener("click", () => view && openProfileDialog());
+$("notice").addEventListener("click", clearNotice);
+
+$("add-project").addEventListener("click", async () => {
+  if (!view || busy) return;
+  let path;
+  try {
+    path = await invoke("pick_folder");
+  } catch (error) {
+    notice(String(error), "error", true);
+    return;
+  }
+  if (path) run("add_project", { path, profileId: view.profiles[0].id });
+});
+
+$("terminal").addEventListener("change", (event) => run("set_terminal", { terminal: event.target.value }));
+$("reset-desktop").addEventListener("click", () => run("set_desktop_app", { path: null }));
+$("choose-desktop").addEventListener("click", async () => {
+  if (busy) return;
+  try {
+    const path = await invoke("pick_file");
+    if (path) run("set_desktop_app", { path });
+  } catch (error) {
+    notice(String(error), "error", true);
+  }
+});
+$("install-shims").addEventListener("click", () => run("install_shims", {}, { done: "Commands installed." }));
+
+for (const closer of document.querySelectorAll("[data-close]")) {
+  closer.addEventListener("click", () => closer.closest("dialog").close());
+}
+
+if (tauri) {
+  // Sent by the tray menu after it has done something.
+  tauri.event.listen("state-changed", () => reload(true));
+  tauri.event.listen("action-error", (event) => notice(String(event.payload), "error", true));
+}
+
+// Keep "Desktop open" and container status current while the window is visible.
+setInterval(() => { if (!document.hidden && !document.querySelector("dialog[open]")) reload(true); }, 8000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) reload(true); });
+
+reload();

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Switchboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Switchboard</h1>
+      <p class="sub">One profile per Claude account. Each keeps its own logins.</p>
+    </div>
+    <div id="tools" class="chips" aria-label="Installed tools"></div>
+  </header>
+
+  <div id="notice" class="notice" role="status" hidden></div>
+
+  <main>
+    <section aria-labelledby="h-profiles">
+      <div class="section-head">
+        <h2 id="h-profiles">Profiles</h2>
+        <button id="add-profile" class="primary">Add profile</button>
+      </div>
+      <div id="profiles" class="cards"></div>
+    </section>
+
+    <section aria-labelledby="h-containers">
+      <div class="section-head">
+        <h2 id="h-containers">Dev containers</h2>
+        <button id="add-project">Add folder</button>
+      </div>
+      <div id="projects" class="rows"></div>
+    </section>
+
+    <section aria-labelledby="h-settings">
+      <div class="section-head"><h2 id="h-settings">Settings</h2></div>
+      <div class="settings">
+        <label class="field">
+          <span>Terminal app</span>
+          <select id="terminal"></select>
+        </label>
+        <div class="field">
+          <span>Claude Desktop location</span>
+          <div class="inline">
+            <code id="desktop-app">Not found</code>
+            <button id="choose-desktop">Choose…</button>
+            <button id="reset-desktop" hidden>Use auto-detect</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Terminal commands</span>
+          <div>
+            <p id="shim-text" class="hint"></p>
+            <button id="install-shims">Install commands</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="profile-dialog">
+    <form method="dialog" id="profile-form">
+      <h3 id="profile-title">Add profile</h3>
+      <label class="field">
+        <span>Name</span>
+        <input id="profile-name" maxlength="40" required autocomplete="off" placeholder="Work">
+      </label>
+      <fieldset class="field">
+        <legend>Colour</legend>
+        <div id="profile-colors" class="swatches"></div>
+      </fieldset>
+      <fieldset class="field" id="profile-kind">
+        <legend>Logins</legend>
+        <label class="choice"><input type="radio" name="kind" value="isolated" checked>
+          <span><strong>New, separate logins</strong><br>You sign in once in Claude Desktop and once in Claude Code. Use this for the second account.</span></label>
+        <label class="choice"><input type="radio" name="kind" value="existing">
+          <span><strong>The logins already on this computer</strong><br>Uses the normal Claude Desktop and <code>~/.claude</code>. Only one profile can do this.</span></label>
+      </fieldset>
+      <div class="actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="template-dialog">
+    <form method="dialog" id="template-form">
+      <h3>Generate dev container</h3>
+      <p class="hint">Writes a <code>.devcontainer</code> folder into <code id="template-path"></code>. The Claude Code login is kept in a Docker volume named after the profile, and nothing from your home folder is mounted.</p>
+      <label class="choice"><input type="checkbox" id="tpl-firewall" checked>
+        <span><strong>Restrict network access</strong><br>Only an allowlist of hosts is reachable. Also removes general <code>sudo</code> inside the container so the rules cannot be turned off.</span></label>
+      <label class="choice"><input type="checkbox" id="tpl-bypass" checked>
+        <span><strong>Block <code>--dangerously-skip-permissions</code></strong><br>Adds a managed setting so permission prompts cannot be skipped.</span></label>
+      <label class="field">
+        <span>Extra allowed hosts (optional, one per line)</span>
+        <textarea id="tpl-domains" rows="3" placeholder="registry.example.com"></textarea>
+      </label>
+      <label class="choice" id="tpl-overwrite-row" hidden><input type="checkbox" id="tpl-overwrite">
+        <span><strong>Replace existing files</strong><br>This folder already has a <code>.devcontainer</code>. Files with the same names will be overwritten.</span></label>
+      <div class="actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Generate</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog">
+    <form method="dialog">
+      <h3 id="confirm-title"></h3>
+      <p id="confirm-text" class="hint"></p>
+      <div class="actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="danger" id="confirm-ok" value="ok">Remove</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

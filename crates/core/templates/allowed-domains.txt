@@ -1,0 +1,33 @@
+# Hosts this dev container may reach. One host name per line.
+# Wildcards are not supported. After editing, rebuild the container or run:
+#   sudo /usr/local/bin/init-firewall.sh
+
+# Claude Code: model requests and sign-in
+api.anthropic.com
+claude.ai
+claude.com
+platform.claude.com
+sso.claude.com
+
+# Claude Code: updates and plugins
+downloads.claude.ai
+
+# Claude connectors configured on claude.ai (remove if you do not use them)
+mcp-proxy.anthropic.com
+
+# Packages
+registry.npmjs.org
+
+# Git hosting. Note that anything allowed here is also somewhere data can be
+# sent, so list only the hosts this project needs.
+github.com
+api.github.com
+codeload.github.com
+raw.githubusercontent.com
+objects.githubusercontent.com
+
+# VS Code server and extensions, needed when you attach an editor
+update.code.visualstudio.com
+marketplace.visualstudio.com
+vscode.download.prss.microsoft.com
+main.vscode-cdn.net

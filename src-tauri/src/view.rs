@@ -1,0 +1,123 @@
+//! What the window and the tray are shown: the config plus live status.
+
+use serde::Serialize;
+use switchboard_core::{desktop, devcontainer, env, shim, Config, Os};
+
+use crate::AppState;
+
+#[derive(Serialize)]
+pub struct View {
+    pub os: &'static str,
+    pub profiles: Vec<ProfileView>,
+    pub projects: Vec<ProjectView>,
+    pub terminal: switchboard_core::TerminalApp,
+    pub desktop_app: Option<String>,
+    pub desktop_app_is_custom: bool,
+    pub tools: Tools,
+    pub shim_dir: String,
+    pub shim_dir_on_path: bool,
+}
+
+#[derive(Serialize)]
+pub struct ProfileView {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    /// False for the profile that maps to the logins already on the machine.
+    pub isolated: bool,
+    pub desktop_dir: Option<String>,
+    pub code_dir: Option<String>,
+    pub desktop_running: bool,
+    pub shim_command: String,
+    pub shim_installed: bool,
+}
+
+#[derive(Serialize)]
+pub struct ProjectView {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub profile_id: String,
+    pub status: devcontainer::Status,
+}
+
+#[derive(Serialize)]
+pub struct Tools {
+    pub docker: bool,
+    pub docker_running: bool,
+    pub devcontainer: bool,
+    pub claude: bool,
+}
+
+/// Collects live status. Slow (process scan, `docker ps`), so only call it
+/// off the main thread.
+pub fn build(state: &AppState, config: &Config) -> View {
+    let os = state.os;
+    let running = desktop::detect_running(os, &config.profiles);
+    let shim_dir = shim::bin_dir(os, &state.root).unwrap_or_else(|_| state.root.join("bin"));
+
+    let docker = env::find_in_path("docker", os).is_some();
+    let containers = if docker {
+        devcontainer::list().ok()
+    } else {
+        None
+    };
+
+    let profiles = config
+        .profiles
+        .iter()
+        .map(|p| ProfileView {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            color: p.color.clone(),
+            isolated: p.desktop_data_dir.is_some() || p.code_config_dir.is_some(),
+            desktop_dir: p.desktop_data_dir.as_ref().map(|d| d.display().to_string()),
+            code_dir: p.code_config_dir.as_ref().map(|d| d.display().to_string()),
+            desktop_running: running.contains(&p.id),
+            shim_command: format!("claude-{}", p.id),
+            shim_installed: shim_dir.join(shim::file_name(os, p)).is_file(),
+        })
+        .collect();
+
+    let projects = config
+        .projects
+        .iter()
+        .map(|p| ProjectView {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            path: p.path.display().to_string(),
+            profile_id: p.profile_id.clone(),
+            status: match &containers {
+                Some(list) => devcontainer::status(os, p, list),
+                None if !devcontainer::has_config(&p.path) => devcontainer::Status::NoConfig,
+                None => devcontainer::Status::Unknown,
+            },
+        })
+        .collect();
+
+    let desktop_app = config
+        .desktop_app_path
+        .clone()
+        .or_else(|| desktop::detect_app(os));
+
+    View {
+        os: match os {
+            Os::Mac => "mac",
+            Os::Windows => "windows",
+            Os::Linux => "linux",
+        },
+        profiles,
+        projects,
+        terminal: config.terminal,
+        desktop_app: desktop_app.map(|p| p.display().to_string()),
+        desktop_app_is_custom: config.desktop_app_path.is_some(),
+        tools: Tools {
+            docker,
+            docker_running: containers.is_some(),
+            devcontainer: env::find_in_path("devcontainer", os).is_some(),
+            claude: env::find_in_path("claude", os).is_some(),
+        },
+        shim_dir_on_path: shim::is_on_path(&shim_dir),
+        shim_dir: shim_dir.display().to_string(),
+    }
+}

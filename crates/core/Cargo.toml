@@ -1,0 +1,15 @@
+[package]
+name = "switchboard-core"
+version.workspace = true
+edition.workspace = true
+description = "Profile, launch and dev-container logic for Switchboard"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+dirs = "6"
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+tempfile = "3"
