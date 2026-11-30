@@ -148,6 +148,7 @@ code {
   border: 1px solid rgba(43, 255, 118, 0.16);
   padding: 1px 5px;
   border-radius: 4px;
+  white-space: nowrap;
 }
 
 footer {

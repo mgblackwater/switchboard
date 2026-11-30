@@ -41,7 +41,7 @@
 
     const note = document.getElementById("version");
     const link = note.querySelector("a");
-    note.textContent = `Version ${release.tag_name.replace(/^v/, "")}. Free and open source. `;
+    note.textContent = `Version ${release.tag_name.replace(/^v/, "")}. Free. `;
     note.append(link, ".");
   } catch (error) {
     // Leave the fallback links in place.

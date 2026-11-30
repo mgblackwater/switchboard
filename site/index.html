@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1c2128">
-  <title>Switchboard: two Claude accounts on one computer, kept apart</title>
-  <meta name="description" content="A small Mac and Windows app that keeps a work and a personal Claude account separate across Claude Desktop, the terminal and dev containers.">
+  <title>Switchboard: use two Claude accounts on one computer</title>
+  <meta name="description" content="A free Mac and Windows app for using a work Claude account and a personal Claude account on the same computer without mixing them up.">
   <link rel="icon" href="favicon.png">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -14,9 +14,9 @@
   <canvas id="rain" aria-hidden="true"></canvas>
   <header class="wrap hero">
     <img class="logo" src="icon.png" alt="" width="72" height="72">
-    <p class="prompt">$ switchboard --profile work</p>
-    <h1>Two Claude accounts on one computer, <em>kept apart.</em></h1>
-    <p class="lede">Switchboard is a small app for people who have a work Claude account and a personal one. It opens Claude Desktop, a terminal, or a dev container for whichever account you pick, and each account keeps its own sign-in.</p>
+    <p class="prompt">$ switchboard</p>
+    <h1>Use two Claude accounts on one computer, <em>without mixing them up.</em></h1>
+    <p class="lede">Do you have one Claude account for work and one for yourself? Switchboard lets you use both on the same computer. Each account stays signed in, and they stay separate.</p>
 
     <div class="downloads" id="downloads">
       <a class="dl" data-kind="mac-arm" href="https://github.com/__REPO__/releases">
@@ -24,89 +24,89 @@
       <a class="dl" data-kind="mac-intel" href="https://github.com/__REPO__/releases">
         <strong>Mac</strong><span>Intel</span></a>
       <a class="dl" data-kind="windows" href="https://github.com/__REPO__/releases">
-        <strong>Windows</strong><span>10 and 11, 64-bit</span></a>
+        <strong>Windows</strong><span>10 and 11</span></a>
     </div>
-    <p class="fine" id="version">Free and open source. <a href="https://github.com/__REPO__">Source on GitHub</a>.</p>
-    <p class="preview">Early preview. Expect rough edges, and please <a href="https://github.com/__REPO__/issues">report what breaks</a>.</p>
+    <p class="fine" id="version">Free. <a href="https://github.com/__REPO__">See the code on GitHub</a>.</p>
+    <p class="preview">This is an early version. If something breaks, please <a href="https://github.com/__REPO__/issues">tell us</a>.</p>
   </header>
   </div>
 
   <main class="wrap">
-    <img class="shot" src="screenshot.png" width="940" height="700" alt="The Switchboard window, dark grey with green text. Two profiles, Personal and Work, each with buttons to open Claude Desktop, a terminal, and Claude Code. Below them, two project folders with dev container controls.">
+    <img class="shot" src="screenshot.png" width="940" height="700" alt="The Switchboard window. It shows two accounts, Personal and Work. Each one has buttons to open Claude Desktop, a terminal, and Claude Code.">
 
     <section>
-      <h2>The problem it solves</h2>
-      <p>Say your employer gives you a Claude account, and you already pay for your own. Claude Desktop only stays signed in to one account at a time. Claude Code keeps its sign-in in a single folder. So you end up signing out and back in several times a day, or you leave one account open and, sooner or later, paste something from work into your personal chat history.</p>
-      <p>The ways to run two accounts side by side already exist, but each is a different trick: a launch flag for the desktop app, an environment variable for the terminal, a volume for containers. Switchboard remembers the tricks so you don't have to. You make one <em>profile</em> per account, and every button in the app belongs to a profile.</p>
+      <h2>Why you might want it</h2>
+      <p>Claude Desktop can only be signed in to one account at a time. So if you have two accounts, you keep signing out of one and into the other.</p>
+      <p>It is also easy to make a mistake. You think you are in your personal account, you paste something from work, and now it is saved in the wrong place.</p>
+      <p>With Switchboard, you set up each account once. After that you pick "Work" or "Personal" and the right one opens.</p>
     </section>
 
     <section>
-      <h2>What you can open for each account</h2>
+      <h2>What it can open</h2>
       <div class="grid">
         <div class="card">
           <h3>Claude Desktop</h3>
-          <p>A separate Claude window with its own sign-in, chat history and settings. Both accounts can be open at once.</p>
+          <p>One window for each account. You can have both open at the same time.</p>
         </div>
         <div class="card">
           <h3>A terminal</h3>
-          <p>A terminal window where <code>claude</code> runs as that account. You also get short commands such as <code>claude-work</code> that work in any terminal or editor.</p>
+          <p>A terminal where Claude Code uses the account you picked. You can also type <code>claude-work</code> or <code>claude-personal</code> in any terminal.</p>
         </div>
         <div class="card">
           <h3>A dev container</h3>
-          <p>Claude Code inside Docker, with the sign-in stored in a volume that belongs to one account. Nothing from your home folder is shared with the container.</p>
+          <p>Claude Code running inside Docker, for one account. It cannot see the files in your home folder.</p>
         </div>
       </div>
-      <p>The app lives in the menu bar on a Mac and in the system tray on Windows, so "open the work one" is two clicks.</p>
+      <p>Switchboard sits in the menu bar on a Mac, or the system tray on Windows. Click it, pick an account, and choose what to open.</p>
     </section>
 
     <section>
-      <h2>Opening it the first time</h2>
-      <p>The installers are not code-signed yet. Signing needs paid certificates from Apple and Microsoft, and this is a free project in early preview. Your computer will warn you, and here is how to continue if you choose to.</p>
+      <h2>The first time you open it</h2>
+      <p>Your computer will show a warning, because the app has not been approved by Apple or Microsoft yet. That approval costs money, and this is a free app. If you want to go ahead, here is how.</p>
       <div class="grid two">
         <div class="card">
           <h3>On a Mac</h3>
           <ol>
-            <li>Open the downloaded file and drag Switchboard into Applications.</li>
-            <li>Open it once. macOS will say it could not verify the app.</li>
-            <li>Go to System Settings, then Privacy &amp; Security, scroll down, and choose <strong>Open Anyway</strong>.</li>
+            <li>Open the file you downloaded. Drag Switchboard into Applications.</li>
+            <li>Open Switchboard. You will see a warning. Close it.</li>
+            <li>Open System Settings and go to Privacy &amp; Security. Scroll down and click <strong>Open Anyway</strong>.</li>
           </ol>
         </div>
         <div class="card">
           <h3>On Windows</h3>
           <ol>
-            <li>Run the downloaded installer.</li>
-            <li>If a blue "Windows protected your PC" box appears, choose <strong>More info</strong>.</li>
-            <li>Choose <strong>Run anyway</strong> and finish the installer.</li>
+            <li>Open the file you downloaded.</li>
+            <li>If you see a blue box that says "Windows protected your PC", click <strong>More info</strong>.</li>
+            <li>Click <strong>Run anyway</strong>.</li>
           </ol>
         </div>
       </div>
-      <p class="fine">If you would rather not run an unsigned app, you can read the source and build it yourself. The instructions are in the <a href="https://github.com/__REPO__#build-and-run">README</a>.</p>
+      <p class="fine">Not comfortable with that? All the code is public, so you can check it or <a href="https://github.com/__REPO__#build-and-run">build the app yourself</a>.</p>
     </section>
 
     <section>
-      <h2>What it does not do</h2>
-      <p>It is better to know the limits before you rely on it.</p>
+      <h2>Good to know</h2>
       <ul class="limits">
-        <li><strong>It cannot stop you typing in the wrong window.</strong> The two Claude Desktop windows look the same. Check the account name before you paste work material.</li>
-        <li><strong>The desktop separation is not an official Claude feature.</strong> It depends on how the app is built, and an update could change it.</li>
-        <li><strong>A dev container still shares your project folder.</strong> Claude can change any file in it, so review changes with git.</li>
-        <li><strong>It does not replace your employer's rules.</strong> Check that a second account, and this tool, are allowed on a work computer.</li>
-        <li><strong>It has had little testing on real Macs and Windows PCs so far.</strong> That is what the early preview is for.</li>
+        <li><strong>The two Claude windows look the same.</strong> Check which account you are in before you paste anything from work.</li>
+        <li><strong>A Claude update could break this.</strong> Running two Claude Desktop windows is not something Claude officially supports.</li>
+        <li><strong>In a dev container, Claude can still change your project files.</strong> Look over the changes before you keep them.</li>
+        <li><strong>Check your company's rules.</strong> Some workplaces do not allow a second account or extra tools on a work computer.</li>
+        <li><strong>The app is new.</strong> It has not been tried on many computers yet.</li>
       </ul>
     </section>
 
     <section>
       <h2>What you need</h2>
       <ul>
-        <li>macOS 11 or newer, or Windows 10 or 11.</li>
-        <li>Claude Desktop and Claude Code, for the parts you want to use.</li>
-        <li>For dev containers only: Docker, and the dev container command-line tool (<code>npm install -g @devcontainers/cli</code>).</li>
+        <li>A Mac (macOS 11 or newer) or a PC with Windows 10 or 11.</li>
+        <li>Claude Desktop, Claude Code, or both.</li>
+        <li>Docker, but only if you want to use dev containers.</li>
       </ul>
     </section>
   </main>
 
   <footer class="wrap">
-    <p>Switchboard is an independent, open-source project. It is not made, endorsed or supported by Anthropic. Claude is a trademark of Anthropic.</p>
+    <p>Switchboard is made by independent developers. It is not made or supported by Anthropic. Claude is a trademark of Anthropic.</p>
     <p><a href="https://github.com/__REPO__">GitHub</a> · <a href="https://github.com/__REPO__/releases">All downloads</a> · <a href="https://github.com/__REPO__/issues">Report a problem</a></p>
   </footer>
 
