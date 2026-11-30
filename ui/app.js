@@ -179,12 +179,13 @@ function openProfileDialog(existing = null) {
   $("profile-name").focus();
 }
 
-function openTemplateDialog(project) {
+function openTemplateDialog(project, update = false) {
   const dialog = $("template-dialog");
   const hasFiles = project.status !== "no-config";
   $("template-path").textContent = project.path;
   $("tpl-overwrite-row").hidden = !hasFiles;
-  $("tpl-overwrite").checked = false;
+  // Updating our own older files: replacing them is the whole point.
+  $("tpl-overwrite").checked = update;
   $("tpl-domains").value = "";
   $("template-form").onsubmit = (event) => {
     event.preventDefault();
@@ -201,7 +202,9 @@ function openTemplateDialog(project) {
         extraDomains: $("tpl-domains").value.split(/\s+/).filter(Boolean),
         overwrite: hasFiles,
       },
-    }, { done: "Dev container files written. Start the container to build it." });
+    }, { done: project.status === "running" || project.status === "stopped"
+      ? "Dev container files written. Press Rebuild to use them."
+      : "Dev container files written. Start the container to build it." });
   };
   dialog.showModal();
 }
@@ -431,7 +434,11 @@ function renderProjects() {
       }
     }, { cls: "quiet" }));
 
+    const stale = p.files_outdated ? el("div", { class: "setup-note" },
+      el("span", {}, "This folder's dev container files were made by an older version of Switchboard and may not build."),
+      button("Update files", () => openTemplateDialog(p, true))) : null;
     row.append(
+      stale || "",
       el("div", { class: "row-head" }, avatar(profile ? profile.name : "?", profile && profile.color, true), el("strong", {}, p.name), el("span", { class: `badge ${tone}` }, label), el("span", { class: "spacer" }), select),
       el("span", { class: "path" }, p.path),
       el("div", { class: "buttons" }, actions));

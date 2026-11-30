@@ -43,6 +43,8 @@ pub struct ProjectView {
     pub path: String,
     pub profile_id: String,
     pub status: devcontainer::Status,
+    /// The folder has dev container files from an older app version.
+    pub files_outdated: bool,
 }
 
 #[derive(Serialize)]
@@ -91,6 +93,7 @@ pub fn build(state: &AppState, config: &Config) -> View {
             name: p.name.clone(),
             path: p.path.display().to_string(),
             profile_id: p.profile_id.clone(),
+            files_outdated: switchboard_core::template::is_outdated(&p.path),
             status: match &containers {
                 Some(list) => devcontainer::status(os, p, list),
                 None if !devcontainer::has_config(&p.path) => devcontainer::Status::NoConfig,
