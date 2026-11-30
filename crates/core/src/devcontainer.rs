@@ -157,15 +157,61 @@ pub fn summarize_failure(stdout: &str, stderr: &str) -> String {
     parts.join("\n\n")
 }
 
-/// Starts the container. When `log` is given, the tool's complete output is
-/// saved there, so a failure can be read in full.
-pub fn up(
+/// Makes one line of tool output fit for showing to a person: drops the
+/// `[2026-...Z]` time stamp and terminal colour codes. Returns `None` for
+/// lines with nothing left.
+pub fn clean_line(line: &str) -> Option<String> {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            // An escape sequence: ESC [ ... letter.
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for d in chars.by_ref() {
+                    if d.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+        } else if !c.is_control() || c == '\t' {
+            out.push(c);
+        }
+    }
+    let mut text = out.trim();
+    if text.starts_with('[') {
+        if let Some(end) = text.find("] ") {
+            let stamp = &text[1..end];
+            if stamp.len() >= 20 && stamp.ends_with('Z') && stamp.contains('T') {
+                text = text[end + 2..].trim();
+            }
+        } else if text.ends_with("Z]") {
+            text = "";
+        }
+    }
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+/// A running `devcontainer up`, which the caller may stop early.
+pub type SharedChild = std::sync::Arc<std::sync::Mutex<std::process::Child>>;
+
+/// Starts the container, reporting progress as it goes.
+///
+/// `on_start` receives the running process so it can be cancelled.
+/// `on_line` is called with each cleaned line of output. When `log` is
+/// given, the tool's complete output is saved there, so a failure can be
+/// read in full.
+pub fn up_streaming(
     os: Os,
     project: &Project,
     profile: &Profile,
     rebuild: bool,
     log: Option<&Path>,
+    on_start: &mut dyn FnMut(SharedChild),
+    on_line: &mut dyn FnMut(&str),
 ) -> Result<()> {
+    use std::io::{BufRead, BufReader, Read};
+
     if !has_config(&project.path) {
         return Err(Error::Invalid(format!(
             "{} has no .devcontainer/devcontainer.json. Generate one first.",
@@ -173,13 +219,55 @@ pub fn up(
         )));
     }
     let spec = up_spec(os, project, profile, rebuild);
-    let (ok, stdout, stderr) = spec.run_captured().map_err(|e| match e {
+    let mut child = spec.spawn_piped().map_err(|e| match e {
         Error::MissingTool { tool, .. } => Error::MissingTool {
             tool,
             hint: "Install it with: npm install -g @devcontainers/cli".into(),
         },
         other => other,
     })?;
+    let stderr_pipe = child.stderr.take();
+    let stdout_pipe = child.stdout.take();
+    let child: SharedChild = std::sync::Arc::new(std::sync::Mutex::new(child));
+    on_start(child.clone());
+
+    // stdout carries the final JSON result; read it on the side so a full
+    // pipe can never stall the tool.
+    let stdout_reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(mut pipe) = stdout_pipe {
+            let _ = pipe.read_to_string(&mut text);
+        }
+        text
+    });
+
+    let mut stderr = String::new();
+    if let Some(pipe) = stderr_pipe {
+        let mut reader = BufReader::new(pipe);
+        let mut raw = Vec::new();
+        // Read bytes, not strings: build output is not always valid UTF-8.
+        while reader
+            .read_until(b'\n', &mut raw)
+            .map(|n| n > 0)
+            .unwrap_or(false)
+        {
+            let line = String::from_utf8_lossy(&raw).into_owned();
+            // Progress bars redraw with carriage returns; show the last state.
+            for piece in line.split('\r') {
+                if let Some(clean) = clean_line(piece) {
+                    on_line(&clean);
+                }
+            }
+            stderr.push_str(&line);
+            raw.clear();
+        }
+    }
+    let stdout = stdout_reader.join().unwrap_or_default();
+    let ok = child
+        .lock()
+        .map(|mut c| c.wait().map(|s| s.success()).unwrap_or(false))
+        .unwrap_or(false);
+
     let mut saved = None;
     if let Some(log) = log {
         if let Some(dir) = log.parent() {
@@ -204,6 +292,17 @@ pub fn up(
         "The container for {} did not start.\n\n{detail}",
         project.name
     )))
+}
+
+/// Starts the container and waits, without progress reports.
+pub fn up(
+    os: Os,
+    project: &Project,
+    profile: &Profile,
+    rebuild: bool,
+    log: Option<&Path>,
+) -> Result<()> {
+    up_streaming(os, project, profile, rebuild, log, &mut |_| {}, &mut |_| {})
 }
 
 pub fn stop(os: Os, project: &Project) -> Result<()> {
@@ -246,6 +345,9 @@ pub fn open_shell(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Tests that change PATH must not run at the same time.
+    static PATH_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     use std::path::PathBuf;
 
     fn project(path: &str) -> Project {
@@ -367,5 +469,75 @@ mod tests {
         assert!(
             summarize_failure("not json", "    at x (y.js:1:1)\n").contains("without saying why")
         );
+    }
+
+    #[test]
+    fn clean_line_strips_time_stamps_and_colours() {
+        assert_eq!(
+            clean_line("[2026-11-30T10:37:20.807Z] Setting up nodejs ...").as_deref(),
+            Some("Setting up nodejs ...")
+        );
+        assert_eq!(
+            clean_line("\u{1b}[1m\u{1b}[32m#8 DONE 3.2s\u{1b}[0m").as_deref(),
+            Some("#8 DONE 3.2s")
+        );
+        assert_eq!(clean_line("[2026-11-30T10:37:20.884Z] "), None);
+        assert_eq!(clean_line("   "), None);
+        // Square brackets that are not a time stamp are kept.
+        assert_eq!(
+            clean_line("[1/5] FROM ubuntu").as_deref(),
+            Some("[1/5] FROM ubuntu")
+        );
+    }
+
+    /// Runs a stand-in `devcontainer` to prove lines arrive one by one and
+    /// that a failure is summarised and logged.
+    #[cfg(unix)]
+    #[test]
+    fn streaming_reports_lines_and_failure() {
+        use std::os::unix::fs::PermissionsExt;
+        let _guard = PATH_LOCK.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(repo.join(".devcontainer")).unwrap();
+        std::fs::write(repo.join(".devcontainer/devcontainer.json"), "{}").unwrap();
+        let bin = dir.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        let tool = bin.join("devcontainer");
+        std::fs::write(
+            &tool,
+            "#!/bin/sh\necho '[2026-11-30T10:00:00.000Z] step one' >&2\necho \"profile=$SWITCHBOARD_PROFILE\" >&2\nif [ \"$FAIL\" = 1 ]; then echo '{\"outcome\":\"error\",\"message\":\"boom\"}'; exit 1; fi\necho '{\"outcome\":\"success\"}'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let old_path = std::env::var("PATH").unwrap_or_default();
+        std::env::set_var("PATH", format!("{}:{old_path}", bin.display()));
+
+        let p = project(&repo.to_string_lossy());
+        let log = dir.path().join("logs/run.log");
+        let mut lines = Vec::new();
+        let mut started = 0;
+        let result = up_streaming(
+            Os::Mac,
+            &p,
+            &profile(),
+            false,
+            Some(&log),
+            &mut |_| started += 1,
+            &mut |l| lines.push(l.to_string()),
+        );
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(started, 1);
+        assert_eq!(lines, ["step one", "profile=work"]);
+        assert!(std::fs::read_to_string(&log).unwrap().contains("step one"));
+
+        std::env::set_var("FAIL", "1");
+        let err = up(Os::Mac, &p, &profile(), false, Some(&log))
+            .unwrap_err()
+            .to_string();
+        std::env::remove_var("FAIL");
+        std::env::set_var("PATH", old_path);
+        assert!(err.contains("boom"), "{err}");
+        assert!(err.contains("Full log:"), "{err}");
     }
 }

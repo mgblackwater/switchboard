@@ -232,8 +232,9 @@ fn custom_spec(
 /// herdr-core, which is driven by the `hc` command. This starts a new
 /// terminal there for the profile; the app shows it in its list.
 ///
-/// The profile is passed with `--env`, so nothing has to be typed into the
-/// terminal. `stamp` makes the terminal's name unique.
+/// `hc run` has no option for environment variables, so the terminal runs
+/// a small shell line that sets the profile and then becomes the user's
+/// own shell (or the requested command). `stamp` makes the name unique.
 pub fn herdr_app_spec(
     os: Os,
     profile: &Profile,
@@ -245,66 +246,33 @@ pub fn herdr_app_spec(
     if let Some(cwd) = session.cwd {
         spec = spec.args(["--cwd".to_string(), cwd.to_string_lossy().into_owned()]);
     }
-    spec = spec.args(["--name".to_string(), format!("{}-{stamp}", profile.id)]);
-    if let Some(dir) = &profile.code_config_dir {
-        spec = spec.args([
-            "--env".to_string(),
-            format!("CLAUDE_CONFIG_DIR={}", dir.display()),
-        ]);
-    }
-    spec = spec.args([
-        "--env".to_string(),
-        format!("SWITCHBOARD_PROFILE={}", profile.id),
-    ]);
-    for (key, value) in &session.env {
-        spec = spec.args(["--env".to_string(), format!("{key}={value}")]);
-    }
-    // With no program, herdr-core starts the user's shell, which is what an
-    // empty terminal should be. The default profile is the exception: it
-    // must clear CLAUDE_CONFIG_DIR, and `--env` can only set variables.
-    let clear = profile.code_config_dir.is_none();
+    // Names may be 1-32 characters of a-z 0-9 - _.
+    let short: String = profile.id.chars().take(24).collect();
+    spec = spec.args(["--name".to_string(), format!("{short}-{}", stamp % 100_000)]);
+    // The terminal starts in the right folder already (--cwd).
+    let setup = Session {
+        cwd: None,
+        env: session.env.clone(),
+        run: None,
+    };
     match os {
-        Os::Windows => match &session.run {
-            Some(_) => {
-                let in_terminal = Session {
-                    cwd: None,
-                    env: Vec::new(),
-                    run: session.run.clone(),
-                };
-                let encoded = quote::powershell_encoded(&powershell_script(profile, &in_terminal));
-                spec.args([
-                    "--",
-                    "powershell.exe",
-                    "-NoExit",
-                    "-EncodedCommand",
-                    &encoded,
-                ])
-            }
-            None => spec,
-        },
-        _ => {
-            let unset = if clear {
-                "unset CLAUDE_CONFIG_DIR; "
-            } else {
-                ""
+        Os::Windows => {
+            let in_terminal = Session {
+                run: session.run.clone(),
+                ..setup
             };
+            let encoded = quote::powershell_encoded(&powershell_script(profile, &in_terminal));
+            spec.args(["powershell.exe", "-NoExit", "-EncodedCommand", &encoded])
+        }
+        _ => {
+            let exports = posix_script(profile, &setup);
             let shell = "\"${SHELL:-/bin/zsh}\"";
-            match (&session.run, clear) {
+            let then = match &session.run {
                 // Through the user's own shell, so their PATH finds the command.
-                (Some(line), _) => {
-                    let inner = quote::sh(&format!("exec {line}"));
-                    spec.args([
-                        "--",
-                        "/bin/sh",
-                        "-c",
-                        &format!("{unset}exec {shell} -lic {inner}"),
-                    ])
-                }
-                (None, true) => {
-                    spec.args(["--", "/bin/sh", "-c", &format!("{unset}exec {shell} -l")])
-                }
-                (None, false) => spec,
-            }
+                Some(line) => format!("exec {shell} -lic {}", quote::sh(&format!("exec {line}"))),
+                None => format!("exec {shell} -l"),
+            };
+            spec.args(["/bin/sh", "-c", &format!("{exports}; {then}")])
         }
     }
 }
@@ -823,7 +791,7 @@ mod tests {
     }
 
     #[test]
-    fn herdr_app_empty_terminal_passes_the_profile_as_env() {
+    fn herdr_app_empty_terminal_sets_the_profile_then_becomes_the_shell() {
         let cwd = PathBuf::from("/repos/my app");
         let session = Session {
             cwd: Some(&cwd),
@@ -841,12 +809,13 @@ mod tests {
                 "/repos/my app",
                 "--name",
                 "work-42",
-                "--env",
-                "CLAUDE_CONFIG_DIR=/data/it's mine/code",
-                "--env",
-                "SWITCHBOARD_PROFILE=work",
+                "/bin/sh",
+                "-c",
+                r#"export CLAUDE_CONFIG_DIR='/data/it'\''s mine/code' && export SWITCHBOARD_PROFILE='work'; exec "${SHELL:-/bin/zsh}" -l"#,
             ]
         );
+        // `hc run` has no --env option; passing one makes it the program.
+        assert!(!spec.args.iter().any(|a| a == "--env" || a == "--"));
     }
 
     #[test]
@@ -856,35 +825,33 @@ mod tests {
             ..Default::default()
         };
         let spec = herdr_app_spec(Os::Mac, &work(), &session, "hc", 1);
-        let n = spec.args.len();
-        assert_eq!(&spec.args[n - 4..n - 1], ["--", "/bin/sh", "-c"]);
-        assert_eq!(
-            spec.args[n - 1],
-            "exec \"${SHELL:-/bin/zsh}\" -lic 'exec claude'"
-        );
+        assert!(spec
+            .args
+            .last()
+            .unwrap()
+            .ends_with("; exec \"${SHELL:-/bin/zsh}\" -lic 'exec claude'"));
     }
 
     #[test]
     fn herdr_app_default_profile_clears_the_config_dir() {
-        let empty = herdr_app_spec(Os::Mac, &personal(), &Session::default(), "hc", 1);
-        assert!(!empty
-            .args
-            .iter()
-            .any(|a| a.starts_with("CLAUDE_CONFIG_DIR=")));
-        assert_eq!(
-            empty.args.last().unwrap(),
-            "unset CLAUDE_CONFIG_DIR; exec \"${SHELL:-/bin/zsh}\" -l"
-        );
-        let session = Session {
-            run: Some("claude".into()),
-            ..Default::default()
-        };
-        let claude = herdr_app_spec(Os::Mac, &personal(), &session, "hc", 1);
-        assert!(claude
+        let spec = herdr_app_spec(Os::Mac, &personal(), &Session::default(), "hc", 1);
+        assert!(spec
             .args
             .last()
             .unwrap()
-            .starts_with("unset CLAUDE_CONFIG_DIR; exec "));
+            .starts_with("unset CLAUDE_CONFIG_DIR && export SWITCHBOARD_PROFILE='me'; exec "));
+    }
+
+    #[test]
+    fn herdr_app_name_fits_the_allowed_length() {
+        let mut p = work();
+        p.id = "a".repeat(32);
+        let spec = herdr_app_spec(Os::Mac, &p, &Session::default(), "hc", 987_654_321);
+        let name = &spec.args[spec.args.iter().position(|a| a == "--name").unwrap() + 1];
+        assert!(name.len() <= 32, "{name}");
+        assert!(name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
     }
 
     /// Runs the generated command line with a stand-in `hc` that executes
@@ -894,11 +861,13 @@ mod tests {
     fn herdr_app_command_survives_real_shells() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
-        // Stand-in hc: applies --env, drops the other options, runs the rest.
+        // Stand-in hc: like the real one, the first word that is not one of
+        // its options is the program. An unknown option would be run as a
+        // program and fail, which is the bug this guards against.
         let hc = dir.path().join("hc");
         std::fs::write(
             &hc,
-            "#!/bin/sh\nshift 2\nwhile [ $# -gt 0 ]; do case \"$1\" in --env) export \"$2\"; shift 2;; --cwd|--name) shift 2;; --) shift; break;; *) break;; esac; done\nexec \"$@\"\n",
+            "#!/bin/sh\nshift\nwhile [ $# -gt 0 ]; do case \"$1\" in --bg) shift;; --cwd|--name) shift 2;; *) break;; esac; done\nexec \"$@\"\n",
         )
         .unwrap();
         std::fs::set_permissions(&hc, std::fs::Permissions::from_mode(0o755)).unwrap();

@@ -3,6 +3,7 @@
 
 mod cli;
 mod commands;
+mod jobs;
 mod tray;
 mod view;
 
@@ -20,6 +21,8 @@ pub struct AppState {
     pub config: Mutex<Config>,
     /// What the tray menu currently shows, to skip needless rebuilds.
     pub tray_signature: Mutex<String>,
+    /// Container work running in the background.
+    pub jobs: Mutex<jobs::Jobs>,
 }
 
 fn main() {
@@ -56,6 +59,7 @@ fn main() {
             root,
             config: Mutex::new(config),
             tray_signature: Mutex::new(String::new()),
+            jobs: Mutex::new(jobs::Jobs::default()),
         })
         .manage(commands::LoadError(load_error))
         .invoke_handler(tauri::generate_handler![
@@ -78,6 +82,8 @@ fn main() {
             commands::scaffold_devcontainer,
             commands::container_up,
             commands::container_stop,
+            commands::container_cancel,
+            commands::dismiss_container_error,
             commands::container_shell,
         ])
         .setup(|app| {

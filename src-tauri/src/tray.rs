@@ -74,6 +74,14 @@ pub fn refresh(app: &AppHandle, view: &View) {
     let mut projects = Vec::new();
     for p in &view.projects {
         use switchboard_core::devcontainer::Status;
+        if let Some(job) = &p.job {
+            // Busy: show what it is doing, with nothing to click.
+            projects.push(Entry {
+                label: format!("{} ({}…)", p.name, job.action.to_lowercase()),
+                items: Vec::new(),
+            });
+            continue;
+        }
         let (suffix, items): (&str, Vec<(String, &'static str)>) = match p.status {
             Status::Running => (
                 " (running)",
@@ -164,8 +172,8 @@ fn on_menu(app: &AppHandle, id: &str) {
                     "desktop" => commands::do_launch_desktop(&app, &target),
                     "term" => commands::do_open_terminal(&app, &target, false),
                     "claude" => commands::do_open_terminal(&app, &target, true),
-                    "cup" => commands::do_container_up(&app, &target, false),
-                    "cstop" => commands::do_container_stop(&app, &target),
+                    "cup" => crate::jobs::start_up(&app, &target, false),
+                    "cstop" => crate::jobs::start_stop(&app, &target),
                     "cclaude" => commands::do_container_shell(&app, &target, ShellTarget::Claude),
                     _ => Ok(()),
                 };

@@ -80,6 +80,17 @@ impl CommandSpec {
             .map_err(|e| self.spawn_error(e))
     }
 
+    /// Starts the process with stdout and stderr piped, for callers that
+    /// want to read the output as it is produced.
+    pub fn spawn_piped(&self) -> Result<Child> {
+        self.command()
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| self.spawn_error(e))
+    }
+
     /// Runs to completion and returns (succeeded, stdout, stderr) without
     /// judging the result, for callers that need both streams.
     pub fn run_captured(&self) -> Result<(bool, String, String)> {

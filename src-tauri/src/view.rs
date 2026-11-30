@@ -47,6 +47,10 @@ pub struct ProjectView {
     pub status: devcontainer::Status,
     /// The folder has dev container files from an older app version.
     pub files_outdated: bool,
+    /// Background work in progress for this container, if any.
+    pub job: Option<crate::jobs::JobView>,
+    /// Why the last start or stop failed, if it did.
+    pub error: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -87,6 +91,7 @@ pub fn build(state: &AppState, config: &Config) -> View {
         })
         .collect();
 
+    let jobs = state.jobs.lock().expect("jobs lock");
     let projects = config
         .projects
         .iter()
@@ -96,6 +101,8 @@ pub fn build(state: &AppState, config: &Config) -> View {
             path: p.path.display().to_string(),
             profile_id: p.profile_id.clone(),
             files_outdated: switchboard_core::template::is_outdated(&p.path),
+            job: jobs.view(&p.id),
+            error: jobs.error(&p.id),
             status: match &containers {
                 Some(list) => devcontainer::status(os, p, list),
                 None if !devcontainer::has_config(&p.path) => devcontainer::Status::NoConfig,

@@ -318,33 +318,36 @@ pub fn scaffold_devcontainer(
     Ok(fresh_view(&app))
 }
 
-pub fn do_container_up(app: &AppHandle, id: &str, rebuild: bool) -> CmdResult<()> {
-    let config = snapshot(app);
-    let project = config.project(id).map_err(text)?;
-    let profile = config.profile(&project.profile_id).map_err(text)?;
-    let log = state(app)
-        .root
-        .join("logs")
-        .join(format!("container-{}.log", project.id));
-    devcontainer::up(state(app).os, project, profile, rebuild, Some(&log)).map_err(text)
-}
-
+/// Starts or rebuilds in the background and returns at once. Progress
+/// arrives through `container-progress` events and in later views.
 #[tauri::command(async)]
 pub fn container_up(app: AppHandle, id: String, rebuild: bool) -> CmdResult<View> {
-    do_container_up(&app, &id, rebuild)?;
+    crate::jobs::start_up(&app, &id, rebuild)?;
     Ok(fresh_view(&app))
-}
-
-pub fn do_container_stop(app: &AppHandle, id: &str) -> CmdResult<()> {
-    let config = snapshot(app);
-    let project = config.project(id).map_err(text)?;
-    devcontainer::stop(state(app).os, project).map_err(text)
 }
 
 #[tauri::command(async)]
 pub fn container_stop(app: AppHandle, id: String) -> CmdResult<View> {
-    do_container_stop(&app, &id)?;
+    crate::jobs::start_stop(&app, &id)?;
     Ok(fresh_view(&app))
+}
+
+#[tauri::command(async)]
+pub fn container_cancel(app: AppHandle, id: String) -> CmdResult<View> {
+    crate::jobs::cancel(&app, &id)?;
+    Ok(fresh_view(&app))
+}
+
+#[tauri::command(async)]
+pub fn dismiss_container_error(app: AppHandle, id: String) -> View {
+    crate::jobs::dismiss_error(&app, &id);
+    fresh_view(&app)
+}
+
+/// Rebuilds the tray menu from current state. Called when background work
+/// finishes, where no command is returning a view.
+pub fn refresh_tray(app: &AppHandle) {
+    let _ = fresh_view(app);
 }
 
 /// What to run inside the container. An enum, not free text, so the window

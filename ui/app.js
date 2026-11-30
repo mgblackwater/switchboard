@@ -115,13 +115,90 @@ async function run(command, args = {}, { wait = null, done = null } = {}) {
   }
 }
 
+/**
+ * Container actions run in the background. The command returns at once
+ * with a view that shows the job, so nothing else in the window is blocked.
+ */
+async function startJob(command, args) {
+  try {
+    const next = await invoke(command, args);
+    if (next && next.profiles) view = next;
+    render();
+  } catch (error) {
+    notice(String(error), "error", true);
+  }
+}
+
+/** The view without the parts that change every second while a job runs. */
+function stableView(v) {
+  if (!v) return "";
+  return JSON.stringify(v, (key, value) => (key === "seconds" || key === "line" || key === "tail" ? undefined : value));
+}
+
+function formatElapsed(seconds) {
+  const m = Math.floor(seconds / 60);
+  const sec = String(seconds % 60).padStart(2, "0");
+  return m > 0 ? `${m}m ${sec}s` : `${seconds}s`;
+}
+
+// When each job started (by this computer's clock), and which rows have
+// their details open, kept across redraws.
+const jobStarted = new Map();
+const jobTail = new Map();
+const detailsOpen = new Set();
+
+function progressBlock(p) {
+  if (!jobStarted.has(p.id)) jobStarted.set(p.id, Date.now() - p.job.seconds * 1000);
+  if (!jobTail.has(p.id) || p.job.tail.length > 0) jobTail.set(p.id, [...p.job.tail]);
+  const tail = jobTail.get(p.id);
+  const open = detailsOpen.has(p.id);
+  const log = el("pre", { class: "job-log", "data-job-log": p.id, hidden: !open }, tail.join("\n"));
+  const toggle = button(open ? "Hide details" : "Show details", () => {
+    if (detailsOpen.has(p.id)) detailsOpen.delete(p.id); else detailsOpen.add(p.id);
+    const nowOpen = detailsOpen.has(p.id);
+    log.hidden = !nowOpen;
+    toggle.textContent = nowOpen ? "Hide details" : "Show details";
+    if (nowOpen) log.scrollTop = log.scrollHeight;
+  }, { cls: "quiet" });
+  toggle.disabled = false;
+  const actions = [toggle];
+  if (p.job.action !== "Stopping") {
+    const cancel = button("Cancel", () => startJob("container_cancel", { id: p.id }), { cls: "quiet" });
+    cancel.disabled = false;
+    actions.push(cancel);
+  }
+  return el("div", { class: "job", role: "status" },
+    el("div", { class: "job-head" },
+      el("span", { class: "spinner", "aria-hidden": "true" }),
+      el("strong", {}, `${p.job.action}…`),
+      el("span", { class: "job-time", "data-job-time": p.id }, formatElapsed(Math.round((Date.now() - jobStarted.get(p.id)) / 1000))),
+      el("span", { class: "spacer" }),
+      ...actions),
+    el("div", { class: "job-line", "data-job-line": p.id }, tail.length ? tail[tail.length - 1] : "Getting ready…"),
+    p.job.action === "Stopping" ? null : el("p", { class: "hint" }, "The first build downloads images and can take several minutes. You can keep using the app."),
+    log);
+}
+
+function errorBlock(p) {
+  const copy = button("Copy", async () => {
+    try { await navigator.clipboard.writeText(p.error); copy.textContent = "Copied"; } catch (error) { copy.textContent = "Select and copy"; }
+    setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+  }, { cls: "quiet" });
+  const dismiss = button("Dismiss", () => startJob("dismiss_container_error", { id: p.id }), { cls: "quiet" });
+  copy.disabled = false;
+  dismiss.disabled = false;
+  return el("div", { class: "job failed", role: "alert" },
+    el("div", { class: "job-head" }, el("strong", {}, "That did not work"), el("span", { class: "spacer" }), copy, dismiss),
+    el("pre", { class: "job-log" }, p.error));
+}
+
 async function reload(silent = false) {
   if (busy) return;
   try {
     const next = await invoke("get_view");
     // Skip the redraw when nothing changed, so an open menu or a focused
     // control is not reset by the background refresh.
-    if (JSON.stringify(next) !== JSON.stringify(view)) {
+    if (stableView(next) !== stableView(view)) {
       view = next;
       render();
     }
@@ -412,15 +489,16 @@ function renderProjects() {
     } }, view.profiles.map((x) => el("option", { value: x.id, selected: x.id === p.profile_id }, x.name)));
 
     const actions = [];
-    const up = (rebuild) => run("container_up", { id: p.id, rebuild },
-      { wait: `${rebuild ? "Rebuilding" : "Starting"} ${p.name}. The first build downloads images and can take several minutes.`, done: `${p.name} is running.` });
+    const up = (rebuild) => startJob("container_up", { id: p.id, rebuild });
+    const working = Boolean(p.job);
+    if (!working) { jobStarted.delete(p.id); jobTail.delete(p.id); }
     if (p.status === "no-config") {
       actions.push(button("Generate dev container", () => openTemplateDialog(p), { cls: "primary" }));
     } else {
       if (p.status === "running") {
         actions.push(button("Claude Code", () => run("container_shell", { id: p.id, target: "claude" }), { cls: "primary" }));
         actions.push(button("Shell", () => run("container_shell", { id: p.id, target: "bash" })));
-        actions.push(button("Stop", () => run("container_stop", { id: p.id }, { wait: `Stopping ${p.name}.` })));
+        actions.push(button("Stop", () => startJob("container_stop", { id: p.id })));
       } else {
         actions.push(button("Start", () => up(false), { cls: "primary", disabled: !canRun,
           title: canRun ? null : "Needs Docker running and the devcontainer CLI" }));
@@ -438,11 +516,18 @@ function renderProjects() {
     const stale = p.files_outdated ? el("div", { class: "setup-note" },
       el("span", {}, "This folder's dev container files were made by an older version of Switchboard and may not build."),
       button("Update files", () => openTemplateDialog(p, true))) : null;
+    // While this container is busy, its own buttons wait; the rest of the
+    // window stays usable.
+    if (working) {
+      for (const node of actions) if (node.tagName === "BUTTON") node.disabled = true;
+      select.disabled = true;
+    }
     row.append(
       stale || "",
       el("div", { class: "row-head" }, avatar(profile ? profile.name : "?", profile && profile.color, true), el("strong", {}, p.name), el("span", { class: `badge ${tone}` }, label), el("span", { class: "spacer" }), select),
       el("span", { class: "path" }, p.path),
-      el("div", { class: "buttons" }, actions));
+      el("div", { class: "buttons" }, actions),
+      working ? progressBlock(p) : (p.error ? errorBlock(p) : ""));
     return row;
   }));
 }
@@ -577,10 +662,42 @@ if (tauri) {
   // Sent by the tray menu after it has done something.
   tauri.event.listen("state-changed", () => reload(true));
   tauri.event.listen("action-error", (event) => notice(String(event.payload), "error", true));
+  // A line of build output: update the row in place, without a redraw.
+  tauri.event.listen("container-progress", (event) => {
+    const { id, line } = event.payload;
+    const tail = jobTail.get(id) || [];
+    tail.push(line);
+    if (tail.length > 200) tail.splice(0, tail.length - 200);
+    jobTail.set(id, tail);
+    const lineNode = document.querySelector(`[data-job-line="${CSS.escape(id)}"]`);
+    if (lineNode) lineNode.textContent = line;
+    const logNode = document.querySelector(`[data-job-log="${CSS.escape(id)}"]`);
+    if (logNode && !logNode.hidden) {
+      const pinned = logNode.scrollTop + logNode.clientHeight >= logNode.scrollHeight - 30;
+      logNode.textContent = tail.join("\n");
+      if (pinned) logNode.scrollTop = logNode.scrollHeight;
+    }
+  });
+  tauri.event.listen("container-done", (event) => {
+    const { id, ok } = event.payload;
+    const project = view && view.projects.find((p) => p.id === id);
+    jobStarted.delete(id);
+    jobTail.delete(id);
+    if (ok && project) notice(`${project.name}: done.`);
+    reload(true);
+  });
 }
 
 // Keep "Desktop open" and container status current while the window is visible.
 setInterval(() => { if (!document.hidden && !document.querySelector("dialog[open]")) reload(true); }, 8000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) reload(true); });
+
+// Tick the elapsed time of running jobs.
+setInterval(() => {
+  for (const [id, started] of jobStarted) {
+    const node = document.querySelector(`[data-job-time="${CSS.escape(id)}"]`);
+    if (node) node.textContent = formatElapsed(Math.round((Date.now() - started) / 1000));
+  }
+}, 1000);
 
 reload();
