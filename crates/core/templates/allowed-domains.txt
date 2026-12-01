@@ -1,6 +1,6 @@
 # Hosts this dev container may reach. One host name per line.
 # Wildcards are not supported. After editing, rebuild the container or run:
-#   sudo /usr/local/bin/init-firewall.sh
+#   sudo /usr/local/bin/switchboard-firewall.sh
 
 # Claude Code: model requests and sign-in
 api.anthropic.com

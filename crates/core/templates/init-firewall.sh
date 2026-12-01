@@ -3,7 +3,7 @@
 #
 # Runs as root at container start. Everything leaving the container is
 # rejected unless the destination is listed in allowed-domains.txt.
-# Re-run it (sudo /usr/local/bin/init-firewall.sh) to refresh addresses.
+# Re-run it (sudo /usr/local/bin/switchboard-firewall.sh) to refresh addresses.
 set -euo pipefail
 
 DOMAINS_FILE="${1:-/etc/switchboard/allowed-domains.txt}"

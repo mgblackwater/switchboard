@@ -1,0 +1,4 @@
+# The dev container templates are embedded into the app with include_str!
+# and run inside a Linux container, so they must stay LF on every checkout,
+# including the Windows release build.
+crates/core/templates/** text eol=lf
