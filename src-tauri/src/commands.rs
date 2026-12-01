@@ -1,7 +1,7 @@
 //! Commands the window can call. Each one is a thin wrapper: validate,
 //! call the core crate, save, and return a fresh view.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use switchboard_core::terminal::Session;
@@ -119,14 +119,40 @@ pub fn add_profile(
 }
 
 #[tauri::command(async)]
-pub fn update_profile(app: AppHandle, id: String, name: String, color: String) -> CmdResult<View> {
+pub fn update_profile(
+    app: AppHandle,
+    id: String,
+    name: String,
+    color: String,
+    start_dir: Option<String>,
+) -> CmdResult<View> {
+    let start_dir = chosen_start_dir(start_dir)?;
     mutate(&app, |config| {
         let mut profile = config.profile(&id)?.clone();
         profile.name = name.trim().to_string();
         profile.color = color;
+        profile.start_dir = start_dir;
         config.upsert_profile(profile)
     })?;
     Ok(fresh_view(&app))
+}
+
+/// A start folder sent by the window: blank means "not set". A folder that
+/// is set must exist now; if it disappears later, opening a terminal falls
+/// back and says so.
+fn chosen_start_dir(path: Option<String>) -> CmdResult<Option<PathBuf>> {
+    let Some(path) = path
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+    else {
+        return Ok(None);
+    };
+    switchboard_core::model::validate_start_dir(&path).map_err(text)?;
+    if !path.is_dir() {
+        return Err(format!("{} is not a folder that exists", path.display()));
+    }
+    Ok(Some(path))
 }
 
 /// Removes the profile from Switchboard. Its data folders, and so its
@@ -152,21 +178,36 @@ pub fn launch_desktop(app: AppHandle, id: String) -> CmdResult<()> {
     do_launch_desktop(&app, &id)
 }
 
-pub fn do_open_terminal(app: &AppHandle, id: &str, run_claude: bool) -> CmdResult<()> {
+/// Opens a terminal for the profile in its start folder. Returns a warning
+/// when a configured start folder was missing and another one was used.
+pub fn do_open_terminal(app: &AppHandle, id: &str, run_claude: bool) -> CmdResult<Option<String>> {
     let config = snapshot(app);
     let profile = config.profile(id).map_err(text)?;
     let home = store::home_dir();
+    let start = terminal::start_dir(&config, profile, home.as_deref(), Path::is_dir);
     let session = Session {
-        cwd: home.as_deref(),
+        cwd: start.path.as_deref(),
         env: Vec::new(),
         run: run_claude.then(|| "claude".to_string()),
     };
-    terminal::open(state(app).os, config.terminal_choice(), profile, &session).map_err(text)
+    terminal::open(state(app).os, config.terminal_choice(), profile, &session).map_err(text)?;
+    Ok(start.warning())
 }
 
 #[tauri::command(async)]
-pub fn open_terminal(app: AppHandle, id: String, run_claude: bool) -> CmdResult<()> {
+pub fn open_terminal(app: AppHandle, id: String, run_claude: bool) -> CmdResult<Option<String>> {
     do_open_terminal(&app, &id, run_claude)
+}
+
+/// The app-wide folder terminals open in. `None` goes back to the home folder.
+#[tauri::command(async)]
+pub fn set_terminal_start_dir(app: AppHandle, path: Option<String>) -> CmdResult<View> {
+    let path = chosen_start_dir(path)?;
+    mutate(&app, |config| {
+        config.terminal_start_dir = path;
+        Ok(())
+    })?;
+    Ok(fresh_view(&app))
 }
 
 #[tauri::command(async)]

@@ -179,6 +179,7 @@ mod tests {
             color: "#112233".into(),
             desktop_data_dir: None,
             code_config_dir: Some(PathBuf::from(dir)),
+            start_dir: None,
         }
     }
 

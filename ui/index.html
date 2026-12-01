@@ -50,6 +50,17 @@
           </div>
         </div>
         <div class="field">
+          <span>Terminal start folder</span>
+          <div class="stack">
+            <div class="inline">
+              <code id="start-dir">Home folder</code>
+              <button id="choose-start-dir" type="button">Choose…</button>
+              <button id="reset-start-dir" type="button" hidden>Use home folder</button>
+            </div>
+            <p class="hint">Where Claude Code and Empty terminal open. A profile can set its own in Edit.</p>
+          </div>
+        </div>
+        <div class="field">
           <span>Claude Desktop location</span>
           <div class="inline">
             <code id="desktop-app">Not found</code>
@@ -93,6 +104,15 @@
         <label class="choice"><input type="radio" name="kind" value="existing">
           <span><strong>The logins already on this computer</strong><br>Uses the normal Claude Desktop and <code>~/.claude</code>. Only one profile can do this.</span></label>
       </fieldset>
+      <div class="field" id="profile-start">
+        <span>Start folder</span>
+        <div class="inline">
+          <code id="profile-start-dir">Uses the default</code>
+          <button id="profile-start-choose" type="button">Choose…</button>
+          <button id="profile-start-clear" type="button" hidden>Clear</button>
+        </div>
+        <p class="hint">Where this profile's terminals open. Empty uses the Terminal start folder in Settings.</p>
+      </div>
       <div class="actions">
         <button type="button" data-close>Cancel</button>
         <button type="submit" class="primary">Save</button>

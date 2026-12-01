@@ -127,6 +127,7 @@ button.chip:hover:not(:disabled) { background: var(--warn-bg); border: 0; }
   cursor: pointer;
 }
 .notice.error { border-color: rgba(242, 112, 107, 0.6); color: #f6a5a1; }
+.notice.warn { border-color: var(--warn); color: var(--warn); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 12px; }
 

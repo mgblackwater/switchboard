@@ -46,6 +46,10 @@ pub struct Profile {
     pub desktop_data_dir: Option<PathBuf>,
     /// `CLAUDE_CONFIG_DIR` for Claude Code.
     pub code_config_dir: Option<PathBuf>,
+    /// Folder this profile's terminal windows open in. `None` uses
+    /// [`Config::terminal_start_dir`], and failing that the home folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_dir: Option<PathBuf>,
 }
 
 fn default_color() -> String {
@@ -62,6 +66,7 @@ impl Profile {
             color: color.to_string(),
             desktop_data_dir: Some(root.join("desktop")),
             code_config_dir: Some(root.join("code")),
+            start_dir: None,
         }
     }
 
@@ -73,6 +78,7 @@ impl Profile {
             color: color.to_string(),
             desktop_data_dir: None,
             code_config_dir: None,
+            start_dir: None,
         }
     }
 
@@ -99,7 +105,24 @@ impl Profile {
                 )));
             }
         }
+        if let Some(dir) = &self.start_dir {
+            validate_start_dir(dir)?;
+        }
         Ok(())
+    }
+}
+
+/// A terminal start folder must be absolute. Whether it exists is checked
+/// when it is chosen and again each time a terminal opens, because a folder
+/// can disappear later (a renamed folder, an unplugged drive).
+pub fn validate_start_dir(dir: &Path) -> Result<()> {
+    if dir.is_absolute() {
+        Ok(())
+    } else {
+        Err(Error::Invalid(format!(
+            "Start folder must be an absolute path: {}",
+            dir.display()
+        )))
     }
 }
 
@@ -196,6 +219,10 @@ pub struct Config {
     /// Folders the user added so tools installed in unusual places are found.
     #[serde(default)]
     pub tool_dirs: Vec<PathBuf>,
+    /// Folder terminal windows open in, unless the profile sets its own.
+    /// `None` means the home folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_start_dir: Option<PathBuf>,
 }
 
 impl Config {
@@ -461,5 +488,33 @@ mod tests {
         assert!(p.validate().is_ok());
         p.code_config_dir = Some(PathBuf::from("relative/dir"));
         assert!(p.validate().is_err());
+    }
+
+    #[test]
+    fn start_dir_must_be_absolute() {
+        let mut p = Profile::isolated("work", "Work", "#aabbcc", &base());
+        p.start_dir = Some(base().join("repos"));
+        assert!(p.validate().is_ok());
+        p.start_dir = Some(PathBuf::from("repos"));
+        assert!(p.validate().is_err());
+    }
+
+    /// Settings files written before start folders existed still load, and
+    /// unset folders are not written out, so the file stays as it was.
+    #[test]
+    fn start_dirs_are_optional_in_the_config_file() {
+        let old = r##"{"profiles":[{"id":"work","name":"Work","color":"#112233",
+            "desktop_data_dir":null,"code_config_dir":null}],"projects":[]}"##;
+        let config: Config = serde_json::from_str(old).unwrap();
+        assert_eq!(config.terminal_start_dir, None);
+        assert_eq!(config.profiles[0].start_dir, None);
+        let text = serde_json::to_string(&config).unwrap();
+        assert!(!text.contains("start_dir"), "{text}");
+
+        let mut config = config;
+        config.terminal_start_dir = Some(base().join("dev"));
+        config.profiles[0].start_dir = Some(base().join("work"));
+        let back: Config = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+        assert_eq!(back, config);
     }
 }
