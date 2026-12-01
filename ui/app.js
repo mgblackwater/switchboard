@@ -80,7 +80,15 @@ let noticeTimer = null;
 function notice(message, kind = "info", sticky = false) {
   const box = $("notice");
   clearTimeout(noticeTimer);
-  box.textContent = message;
+  // Warnings and errors stay until closed, so they get a visible close
+  // button. Clicking anywhere on the note still closes it too.
+  if (kind === "warn" || kind === "error") {
+    box.replaceChildren(
+      el("span", { class: "notice-text" }, message),
+      el("button", { type: "button", class: "notice-close", "aria-label": "Close", title: "Close" }, "×"));
+  } else {
+    box.textContent = message;
+  }
   box.className = `notice ${kind}`;
   box.hidden = false;
   if (!sticky) noticeTimer = setTimeout(() => { box.hidden = true; }, 6000);
