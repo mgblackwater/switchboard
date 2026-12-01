@@ -160,7 +160,7 @@ pub enum TerminalApp {
     Wezterm,
     Kitty,
     Alacritty,
-    /// The Herdr desktop app: a new terminal in herdr-core, through `hc`.
+    /// The Herdr desktop app: a space per profile, through `herdr-app do`.
     Herdr,
     /// Herdr's terminal app: a new workspace, through the `herdr` command.
     HerdrTui,

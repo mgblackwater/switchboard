@@ -568,7 +568,7 @@ function renderSettings() {
   $("reset-desktop").hidden = !view.desktop_app_is_custom;
 
   $("tool-dirs").textContent = view.tool_dirs.length === 0
-    ? "Only needed if Switchboard cannot find a tool you have installed, such as devcontainer, claude or hc. Add the folder that holds it."
+    ? "Only needed if Switchboard cannot find a tool you have installed, such as devcontainer, claude or herdr-app. Add the folder that holds it."
     : `Also looking in: ${view.tool_dirs.join(", ")}`;
   $("add-tool-dir").disabled = busy;
 
