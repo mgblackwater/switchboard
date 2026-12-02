@@ -168,19 +168,25 @@ fn on_menu(app: &AppHandle, id: &str) {
             let (app, action, target) = (app.clone(), action.to_string(), target.to_string());
             // Launching apps and Docker can take a while; keep the UI free.
             std::thread::spawn(move || {
+                // Ok(Some(text)) is a warning: it worked, but not quite as set up.
                 let result = match action.as_str() {
-                    "desktop" => commands::do_launch_desktop(&app, &target),
+                    "desktop" => commands::do_launch_desktop(&app, &target).map(|()| None),
                     "term" => commands::do_open_terminal(&app, &target, false),
                     "claude" => commands::do_open_terminal(&app, &target, true),
-                    "cup" => crate::jobs::start_up(&app, &target, false),
-                    "cstop" => crate::jobs::start_stop(&app, &target),
-                    "cclaude" => commands::do_container_shell(&app, &target, ShellTarget::Claude),
-                    _ => Ok(()),
+                    "cup" => crate::jobs::start_up(&app, &target, false).map(|()| None),
+                    "cstop" => crate::jobs::start_stop(&app, &target).map(|()| None),
+                    "cclaude" => commands::do_container_shell(&app, &target, ShellTarget::Claude)
+                        .map(|()| None),
+                    _ => Ok(None),
                 };
                 match result {
-                    // The window listens for these and reloads or shows the error.
-                    Ok(()) => {
+                    // The window listens for these and reloads or shows the message.
+                    Ok(None) => {
                         let _ = app.emit("state-changed", ());
+                    }
+                    Ok(Some(warning)) => {
+                        show_main_window(&app);
+                        let _ = app.emit("action-notice", warning);
                     }
                     Err(message) => {
                         show_main_window(&app);

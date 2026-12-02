@@ -74,6 +74,7 @@ fn main() {
             commands::install_shims,
             commands::set_terminal,
             commands::set_desktop_app,
+            commands::set_terminal_start_dir,
             commands::pick_folder,
             commands::pick_file,
             commands::add_project,

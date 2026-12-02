@@ -69,6 +69,8 @@ If yours is not listed, choose **Custom command** and type the command that open
 
 Example: `myterm -e /bin/sh -c "$SWITCHBOARD_SCRIPT"`
 
+**Terminal start folder**, also under Settings, sets the folder that **Claude Code** and **Empty terminal** open in; it is the home folder unless you choose one. A profile can set its own in **Edit**, which wins over the Settings one. If a chosen folder no longer exists, the terminal opens in the next one down (the Settings folder, then home) and the app says so. `switchboard term` is not affected: it opens where you run it, or in `--dir`.
+
 For a terminal multiplexer such as tmux or Herdr, where you are already inside a terminal, the command line below is usually the better fit: `switchboard run work -- claude` runs in the pane you are in.
 
 ### Command line

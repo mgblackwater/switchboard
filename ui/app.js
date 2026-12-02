@@ -80,7 +80,15 @@ let noticeTimer = null;
 function notice(message, kind = "info", sticky = false) {
   const box = $("notice");
   clearTimeout(noticeTimer);
-  box.textContent = message;
+  // Warnings and errors stay until closed, so they get a visible close
+  // button. Clicking anywhere on the note still closes it too.
+  if (kind === "warn" || kind === "error") {
+    box.replaceChildren(
+      el("span", { class: "notice-text" }, message),
+      el("button", { type: "button", class: "notice-close", "aria-label": "Close", title: "Close" }, "×"));
+  } else {
+    box.textContent = message;
+  }
   box.className = `notice ${kind}`;
   box.hidden = false;
   if (!sticky) noticeTimer = setTimeout(() => { box.hidden = true; }, 6000);
@@ -103,7 +111,9 @@ async function run(command, args = {}, { wait = null, done = null } = {}) {
   try {
     const result = await invoke(command, args);
     if (result && result.profiles) view = result;
-    if (done) notice(done);
+    // A plain string back is a warning: it worked, but not quite as set up.
+    if (typeof result === "string") notice(result, "warn", true);
+    else if (done) notice(done);
     else if (wait) clearNotice();
     return true;
   } catch (error) {
@@ -229,6 +239,24 @@ function openProfileDialog(existing = null) {
   $("profile-name").value = existing ? existing.name : "";
   $("profile-kind").hidden = Boolean(existing);
 
+  // The start folder is set when editing; a new profile uses the default.
+  let startDir = existing ? existing.start_dir : null;
+  const showStartDir = () => {
+    $("profile-start-dir").textContent = startDir || "Uses the default";
+    $("profile-start-clear").hidden = !startDir;
+  };
+  $("profile-start").hidden = !existing;
+  showStartDir();
+  $("profile-start-choose").onclick = async () => {
+    try {
+      const path = await invoke("pick_folder");
+      if (path) { startDir = path; showStartDir(); }
+    } catch (error) {
+      notice(String(error), "error", true);
+    }
+  };
+  $("profile-start-clear").onclick = () => { startDir = null; showStartDir(); };
+
   const usedExisting = view.profiles.some((p) => !p.isolated);
   const existingRadio = dialog.querySelector('input[value="existing"]');
   existingRadio.disabled = usedExisting;
@@ -250,7 +278,7 @@ function openProfileDialog(existing = null) {
     const color = dialog.querySelector('input[name="color"]:checked')?.value || COLORS[0];
     if (!name) return;
     dialog.close();
-    if (existing) run("update_profile", { id: existing.id, name, color });
+    if (existing) run("update_profile", { id: existing.id, name, color, startDir });
     else run("add_profile", { name, color, useExisting: dialog.querySelector('input[name="kind"]:checked').value === "existing" });
   };
   dialog.showModal();
@@ -564,6 +592,10 @@ function renderSettings() {
   // Do not overwrite what the user is typing during a background refresh.
   if (document.activeElement !== input) input.value = view.terminal_command || "";
 
+  $("start-dir").textContent = view.terminal_start_dir || "Home folder";
+  $("reset-start-dir").hidden = !view.terminal_start_dir;
+  $("choose-start-dir").disabled = busy;
+
   $("desktop-app").textContent = view.desktop_app || "Not found";
   $("reset-desktop").hidden = !view.desktop_app_is_custom;
 
@@ -635,6 +667,16 @@ function saveTerminal() {
 $("terminal").addEventListener("change", saveTerminal);
 $("terminal-save").addEventListener("click", saveTerminal);
 $("terminal-command").addEventListener("keydown", (event) => { if (event.key === "Enter") saveTerminal(); });
+$("reset-start-dir").addEventListener("click", () => run("set_terminal_start_dir", { path: null }));
+$("choose-start-dir").addEventListener("click", async () => {
+  if (busy) return;
+  try {
+    const path = await invoke("pick_folder");
+    if (path) run("set_terminal_start_dir", { path });
+  } catch (error) {
+    notice(String(error), "error", true);
+  }
+});
 $("reset-desktop").addEventListener("click", () => run("set_desktop_app", { path: null }));
 $("choose-desktop").addEventListener("click", async () => {
   if (busy) return;
@@ -667,6 +709,7 @@ if (tauri) {
   // Sent by the tray menu after it has done something.
   tauri.event.listen("state-changed", () => reload(true));
   tauri.event.listen("action-error", (event) => notice(String(event.payload), "error", true));
+  tauri.event.listen("action-notice", (event) => notice(String(event.payload), "warn", true));
   // A line of build output: update the row in place, without a redraw.
   tauri.event.listen("container-progress", (event) => {
     const { id, line } = event.payload;

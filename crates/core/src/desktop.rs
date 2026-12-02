@@ -239,6 +239,7 @@ mod tests {
             color: "#112233".into(),
             desktop_data_dir: Some(PathBuf::from("/data/My Profiles/work/desktop")),
             code_config_dir: Some(PathBuf::from("/data/My Profiles/work/code")),
+            start_dir: None,
         }
     }
 

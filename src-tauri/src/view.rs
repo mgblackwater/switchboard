@@ -20,6 +20,8 @@ pub struct View {
     pub tools: Tools,
     /// Folders the user added for finding tools.
     pub tool_dirs: Vec<String>,
+    /// Where terminals open unless a profile says otherwise. `None` is home.
+    pub terminal_start_dir: Option<String>,
     pub shim_dir: String,
     pub shim_dir_on_path: bool,
 }
@@ -36,6 +38,8 @@ pub struct ProfileView {
     pub desktop_running: bool,
     pub shim_command: String,
     pub shim_installed: bool,
+    /// This profile's own terminal start folder, if it has one.
+    pub start_dir: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -88,6 +92,7 @@ pub fn build(state: &AppState, config: &Config) -> View {
             desktop_running: running.contains(&p.id),
             shim_command: format!("claude-{}", p.id),
             shim_installed: shim_dir.join(shim::file_name(os, p)).is_file(),
+            start_dir: p.start_dir.as_ref().map(|d| d.display().to_string()),
         })
         .collect();
 
@@ -141,6 +146,10 @@ pub fn build(state: &AppState, config: &Config) -> View {
             .iter()
             .map(|d| d.display().to_string())
             .collect(),
+        terminal_start_dir: config
+            .terminal_start_dir
+            .as_ref()
+            .map(|d| d.display().to_string()),
         shim_dir_on_path: shim::is_on_path(&shim_dir),
         shim_dir: shim_dir.display().to_string(),
     }

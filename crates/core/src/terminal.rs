@@ -4,13 +4,69 @@
 //! that variable for the window is the whole trick: every `claude` started
 //! in it uses the profile's account.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::command::CommandSpec;
 use crate::env::{find_in_path, program_name};
 use crate::error::{Error, Result};
-use crate::model::{Os, Profile, TerminalApp, TerminalChoice};
+use crate::model::{Config, Os, Profile, TerminalApp, TerminalChoice};
 use crate::quote;
+
+/// The folder a profile's terminal window opens in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartDir {
+    /// Where to start. `None` only when no home folder is known either.
+    pub path: Option<PathBuf>,
+    /// A configured start folder that was passed over because it no longer
+    /// exists, so the user can be told why the window opened elsewhere.
+    pub missing: Option<PathBuf>,
+}
+
+impl StartDir {
+    /// A sentence for the user when a configured folder was missing.
+    pub fn warning(&self) -> Option<String> {
+        let missing = self.missing.as_ref()?;
+        let opened = match &self.path {
+            Some(path) => format!("opened in {}", path.display()),
+            None => "opened in the default folder".to_string(),
+        };
+        Some(format!(
+            "Start folder {} was not found, so the terminal {opened}.",
+            missing.display()
+        ))
+    }
+}
+
+/// Picks the folder for a terminal window: the profile's own start folder,
+/// then the app-wide one, then `home`. A folder that does not exist is
+/// skipped rather than failing, because a terminal in the wrong folder is
+/// still useful and the user is told about it.
+///
+/// `exists` is passed in so the choice can be tested without real folders.
+pub fn start_dir(
+    config: &Config,
+    profile: &Profile,
+    home: Option<&Path>,
+    exists: impl Fn(&Path) -> bool,
+) -> StartDir {
+    let mut missing = None;
+    for dir in [&profile.start_dir, &config.terminal_start_dir]
+        .into_iter()
+        .flatten()
+    {
+        if exists(dir) {
+            return StartDir {
+                path: Some(dir.clone()),
+                missing,
+            };
+        }
+        missing.get_or_insert_with(|| dir.clone());
+    }
+    StartDir {
+        path: home.map(Path::to_path_buf),
+        missing,
+    }
+}
 
 /// What the new terminal window should do.
 #[derive(Debug, Clone, Default)]
@@ -549,6 +605,7 @@ mod tests {
             color: "#112233".into(),
             desktop_data_dir: None,
             code_config_dir: Some(PathBuf::from("/data/it's mine/code")),
+            start_dir: None,
         }
     }
 
@@ -558,6 +615,83 @@ mod tests {
 
     fn app(app: TerminalApp) -> TerminalChoice<'static> {
         TerminalChoice { app, custom: None }
+    }
+
+    /// A config with an app-wide start folder and `work()` with its own.
+    fn start_dirs(app_wide: Option<&str>, own: Option<&str>) -> (Config, Profile) {
+        let config = Config {
+            terminal_start_dir: app_wide.map(PathBuf::from),
+            ..Config::default()
+        };
+        let mut profile = work();
+        profile.start_dir = own.map(PathBuf::from);
+        (config, profile)
+    }
+
+    fn exists_only(dirs: &'static [&'static str]) -> impl Fn(&Path) -> bool {
+        move |p| dirs.iter().any(|d| Path::new(d) == p)
+    }
+
+    #[test]
+    fn start_dir_prefers_profile_then_app_then_home() {
+        let home = Path::new("/home/me");
+        let all = exists_only(&["/dev", "/work"]);
+
+        let (config, profile) = start_dirs(Some("/dev"), Some("/work"));
+        let got = start_dir(&config, &profile, Some(home), &all);
+        assert_eq!(got.path.as_deref(), Some(Path::new("/work")));
+        assert_eq!(got.warning(), None);
+
+        let (config, profile) = start_dirs(Some("/dev"), None);
+        let got = start_dir(&config, &profile, Some(home), &all);
+        assert_eq!(got.path.as_deref(), Some(Path::new("/dev")));
+
+        let (config, profile) = start_dirs(None, None);
+        let got = start_dir(&config, &profile, Some(home), &all);
+        assert_eq!(got.path.as_deref(), Some(home));
+        assert_eq!(got.missing, None);
+    }
+
+    #[test]
+    fn missing_start_dir_falls_back_and_says_so() {
+        let home = Path::new("/home/me");
+
+        // The profile's folder is gone: use the app-wide one.
+        let (config, profile) = start_dirs(Some("/dev"), Some("/gone"));
+        let got = start_dir(&config, &profile, Some(home), exists_only(&["/dev"]));
+        assert_eq!(got.path.as_deref(), Some(Path::new("/dev")));
+        assert_eq!(got.missing.as_deref(), Some(Path::new("/gone")));
+        assert_eq!(
+            got.warning().unwrap(),
+            "Start folder /gone was not found, so the terminal opened in /dev."
+        );
+
+        // Both are gone: home, and the first missing one is named.
+        let (config, profile) = start_dirs(Some("/also-gone"), Some("/gone"));
+        let got = start_dir(&config, &profile, Some(home), exists_only(&[]));
+        assert_eq!(got.path.as_deref(), Some(home));
+        assert_eq!(got.missing.as_deref(), Some(Path::new("/gone")));
+
+        // No home folder known either.
+        let (config, profile) = start_dirs(Some("/gone"), None);
+        let got = start_dir(&config, &profile, None, exists_only(&[]));
+        assert_eq!(got.path, None);
+        assert!(got
+            .warning()
+            .unwrap()
+            .ends_with("opened in the default folder."));
+    }
+
+    #[test]
+    fn windows_start_dir_with_spaces_is_quoted() {
+        let cwd = PathBuf::from(r"D:\01.Work\Dev\my repos");
+        let session = Session {
+            cwd: Some(&cwd),
+            env: vec![],
+            run: Some("claude".into()),
+        };
+        assert!(powershell_script(&work(), &session)
+            .contains(r"Set-Location -LiteralPath 'D:\01.Work\Dev\my repos'"));
     }
 
     #[test]
